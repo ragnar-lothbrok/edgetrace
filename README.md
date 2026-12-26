@@ -1,0 +1,168 @@
+# edgetrace
+
+See which redirect or rewrite rule handles a request, and why the others did not.
+
+**Try it in the browser: https://ragnar-lothbrok.github.io/edgetrace/** (your rules stay on the page)
+
+## The problem
+
+`_redirects` and `vercel.json` files grow until nobody is sure what a new line will do. You usually find out after a deploy, when a page loops, a rule never fires, or a query string goes missing. The platforms also differ in ways that are easy to forget:
+
+- Netlify needs `301!` to redirect a path where a file exists. Cloudflare ignores a line that has the `!`.
+- `/blog/*` matches `/blog` on Netlify, but not on Cloudflare.
+- `/about /about.html 301` loops on Cloudflare, because it strips `.html` again.
+
+edgetrace takes a rules file and a made-up request, follows it hop by hop, and explains each rule along the way. You can also keep a list of expected results and run it in CI.
+
+## Quick start
+
+You need Node.js 20.12 or later. edgetrace is not on npm, so run it from GitHub:
+
+```sh
+npx github:ragnar-lothbrok/edgetrace trace public/_redirects /blog/faq --platform netlify
+```
+
+For these rules:
+
+```
+/blog/*     /journal/:splat   301
+/blog/faq   /help             301
+```
+
+it prints:
+
+```
+warning: line 2: Never used: line 1 (/blog/*     /journal/:splat   301) matches everything this rule matches and comes first.
+  https://docs.netlify.com/manage/routing/redirects/overview/
+
+1. GET https://example.com/blog/faq
+   ✓ line 1: /blog/*     /journal/:splat   301
+       First rule whose path matches.
+   - line 2: /blog/faq   /help             301
+       Would also match, but line 1 comes first.
+   => redirect 301 /journal/faq (line 1)
+   ...
+```
+
+You always name the platform: `cloudflare`, `netlify` or `vercel`. edgetrace does not guess it, because the same `_redirects` line can mean different things.
+
+More options:
+
+```sh
+# Cookies, headers and country
+edgetrace trace vercel.json /dashboard -p vercel --cookie session=abc --country GB -H "Accept-Language: en-GB"
+
+# Use the files you are about to deploy, since a file can win over a rule
+edgetrace trace dist/_redirects /about -p cloudflare --dir dist
+
+# Only look for mistakes in the rules file
+edgetrace check dist/_redirects -p cloudflare --strict
+```
+
+`edgetrace --help` lists everything. `--json` works with each command.
+
+## Tests in CI
+
+Write down what should happen, for example in `redirects.test.json`:
+
+```json
+{
+  "platform": "netlify",
+  "rules": "./public/_redirects",
+  "files": ["/index.html"],
+  "tests": [
+    { "url": "/blog/hello", "expect": { "status": 301, "finalUrl": "/journal/hello", "redirects": 1 } },
+    { "name": "home page in New Zealand", "url": "/", "country": "NZ", "expect": { "location": "/anz" } }
+  ]
+}
+```
+
+Then run it. The exit code is 1 when a test fails or the rules file has an error.
+
+```yaml
+# .github/workflows/redirects.yml
+name: Redirects
+on: [push, pull_request]
+jobs:
+  redirects:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npx --yes github:ragnar-lothbrok/edgetrace#v0.1.0 test redirects.test.json
+```
+
+Add `--strict` to fail on warnings too, such as rules that are never reached.
+
+What you can expect:
+
+| Field | Meaning |
+| --- | --- |
+| `outcome` | `pass-through`, `rewrite`, `redirect`, `loop`, `too-many-redirects` or `unsupported` |
+| `status`, `location`, `rule` | First response: its status, `Location` header, and the rule behind it, such as `"line 3"` or `"redirects[0]"` |
+| `finalUrl`, `finalStatus` | Where the visitor ends up. Start `finalUrl` with `/` to ignore the host |
+| `target` | The file, path or URL that answers the last request |
+| `redirects` | Number of redirects on the way |
+| `headers` | Response headers added by `vercel.json` |
+
+A test can also set `method`, `headers`, `cookies` and `country`. The file can set `files`, `hosts` (other hosts served by the same rules), `htmlHandling`, `maxRedirects` and `longChain`. Unknown fields are an error, so a typo cannot pass quietly. There are complete examples in [examples](examples).
+
+## What it covers
+
+| | Cloudflare | Netlify | Vercel |
+| --- | --- | --- | --- |
+| File | `_redirects` (Pages, Workers static assets) | `_redirects` | `vercel.json` |
+| Matching | splats, placeholders | splats, placeholders, query, domain | path patterns, regex |
+| Conditions | none on this platform | country, language, cookie | `has`, `missing` |
+| Files on the site | `.html` stripping, 404 page, single-page app fallback | a file wins unless the rule has `!` | files come after redirects, before rewrites |
+| Also | rule limits, ignored lines | rewrites to the same path | `headers`, `cleanUrls`, `trailingSlash` |
+
+It also reports redirect loops, chains of more than two redirects, and rules that an earlier rule always hides.
+
+### Not supported
+
+When one of these could decide a request, the result is `unsupported` and a test fails unless it expects that. edgetrace does not guess.
+
+- **Netlify:** `netlify.toml`, `Role` conditions, unknown conditions, `*` or placeholders that fill only part of a segment, and status codes the docs do not describe. The docs list 200, 301, 302 and 404, and say 307 is not supported.
+- **Vercel:** `routes`, `builds`, rules with other fields such as `env` or `transforms`, and destinations that are objects. `bulkRedirectsPath` and `proxy` give a warning and are left out.
+- **Cloudflare:** the `force-trailing-slash` and `drop-trailing-slash` modes, and Workers `not_found_handling`.
+
+`_headers` files, functions, middleware, edge functions and dashboard rules are not read at all. They can run before your rules and change the result.
+
+## Known limits
+
+edgetrace is a model built from public docs. It does not talk to any platform, so check important rules on a preview deploy. These are the places where the docs are silent or disagree with published code:
+
+- **After a rewrite**, Netlify and Vercel docs do not say whether other rules are checked for the new path. edgetrace stops there and says so. Cloudflare documents that it stops.
+- **Netlify query rules:** the docs say a rule with `id=:id` matches only when no other parameters are present. Netlify's local matcher also accepts extra ones. edgetrace follows the docs.
+- **Netlify cookie names:** the docs say letter case is ignored. The local matcher does not ignore it. edgetrace follows the docs and adds a note when it matters.
+- **Netlify Pretty URLs** redirects are not simulated.
+- **Vercel `has` values:** edgetrace needs a pattern to match the whole value. The docs do not say so, and you get a note when part of a value matches.
+- **Cloudflare `/ /index.html 200`** is a valid rule and is never reported as a loop. Cloudflare's own parser ignores it while HTML handling is on, and edgetrace tells you that. See [workers-sdk issue 11824](https://github.com/cloudflare/workers-sdk/issues/11824). Use `--html-handling none` if your Worker has that setting.
+- **Cloudflare line length:** the docs say 1,000 characters and the published parser allows 2,000. You get a warning above 1,000.
+- **Hidden rules** are reported only when edgetrace can prove it, so some may be missed.
+- **Vercel patterns** use `path-to-regexp` 6.1.0, the version Vercel's own code uses. `npm audit` flags it because some patterns can make it slow. Do not run edgetrace on rules from people you do not trust.
+
+## Where the rules come from
+
+Each platform's behaviour was taken from its docs and open source code in December 2026. The links are in [src/docs.ts](src/docs.ts) and appear next to each message. The unit tests start from the examples in those docs. If a platform does something else for you, please open an issue with the rule and the request.
+
+## Development
+
+```sh
+npm ci
+npm test          # needs Node 22.18 or later, which runs TypeScript directly
+npm run typecheck
+npm run build     # command line, in dist/
+npm run build:web # web page, in site/
+```
+
+The same code in `src/` runs in both places. It can also be imported: `parseRules(text, platform)` and `trace(rules, { url })`.
+
+edgetrace is not affiliated with Cloudflare, Netlify or Vercel.
+
+## License
+
+MIT

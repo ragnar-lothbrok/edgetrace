@@ -1,0 +1,12 @@
+{
+  "platform": "cloudflare",
+  "rules": "./cloudflare/_redirects",
+  "files": ["/index.html", "/about.html", "/shell.html", "/404.html"],
+  "tests": [
+    { "url": "/home", "expect": { "status": 301, "finalUrl": "/", "finalStatus": 200 } },
+    { "url": "/about-us", "expect": { "finalUrl": "/about", "redirects": 1, "target": "/about.html" } },
+    { "url": "/shop/cups/blue", "expect": { "location": "/products/blue?from=cups", "finalStatus": 404 } },
+    { "url": "/docs/start", "expect": { "location": "https://docs.example.com/start" } },
+    { "url": "/app/settings", "expect": { "outcome": "rewrite", "target": "/shell.html" } }
+  ]
+}

@@ -1,0 +1,75 @@
+:root {
+  color-scheme: light dark;
+  --bg: #f7f8f6; --panel: #fff; --ink: #17211e; --dim: #56635e; --line: #d3dad6;
+  --accent: #0b6e5f; --good: #0b6e5f; --good-bg: #e2f2ed; --warn: #8a5200; --warn-bg: #fdf0d9; --bad: #a8261c; --bad-bg: #fbe6e3;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111715; --panel: #1a2220; --ink: #e6ecea; --dim: #a0ada8; --line: #34403c;
+    --accent: #5cc9b3; --good: #6fd6bf; --good-bg: #16352e; --warn: #f0bd6c; --warn-bg: #3a2b10; --bad: #ff9f94; --bad-bg: #42201c;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; }
+header, main { max-width: 1240px; margin: 0 auto; padding: 0 20px; }
+header { padding-top: 24px; padding-bottom: 20px; }
+h1 { margin: 0; font-size: 1.6rem; letter-spacing: -.02em; }
+header p { margin: 4px 0; max-width: 65ch; color: var(--dim); }
+a { color: var(--accent); }
+main { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 32px; padding-bottom: 48px; align-items: start; }
+label, legend { display: block; margin: 14px 0 4px; font-size: .875rem; font-weight: 600; }
+fieldset { border: 0; margin: 0; padding: 0; }
+.platforms { display: flex; flex-wrap: wrap; gap: 8px; }
+.platforms legend { margin-top: 0; }
+.platforms label { margin: 0; padding: 8px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); cursor: pointer; }
+.platforms label:has(:checked) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.platforms input { accent-color: var(--accent); margin: 0 4px 0 0; }
+input:not([type=radio], [type=checkbox]), textarea, select {
+  width: 100%; padding: 9px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); font: 14px/1.5 var(--mono);
+}
+select { height: 41px; }
+textarea { display: block; resize: vertical; }
+::placeholder { color: var(--dim); opacity: .8; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.row { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 12px; }
+.help { margin: 4px 0 0; font-size: .875rem; color: var(--dim); }
+.check { font-weight: 400; }
+code, .raw { font-family: var(--mono); font-size: .875em; }
+#output { min-width: 0; overflow-wrap: anywhere; }
+.verdict { padding: 14px 16px; border-radius: 8px; background: var(--good-bg); }
+.verdict.warn { background: var(--warn-bg); }
+.verdict.bad { background: var(--bad-bg); }
+.verdict h2 { margin: 0; font-size: 1.15rem; color: var(--good); }
+.verdict.warn h2 { color: var(--warn); }
+.verdict.bad h2 { color: var(--bad); }
+.verdict p { margin: 4px 0 0; }
+h3 { margin: 24px 0 8px; font-size: 1rem; }
+ol.hops, ul { list-style: none; margin: 0; padding: 0; }
+.hop { margin-top: 12px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.hop h4 { margin: 0; font: 600 .9375rem/1.5 var(--mono); }
+.answer { margin: 2px 0 10px; color: var(--dim); }
+.answer strong { color: var(--ink); }
+.rule { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 2px 12px; padding: 8px 0; border-top: 1px solid var(--line); font-size: .9rem; }
+.rule .state { font-weight: 600; color: var(--dim); }
+.rule.matched .state, .rule.header .state { color: var(--good); }
+.rule.near .state { color: var(--warn); }
+.rule.unsupported .state { color: var(--bad); }
+.rule .why { grid-column: 2; color: var(--dim); }
+.rule.matched .why { color: var(--ink); }
+details { border-top: 1px solid var(--line); padding-top: 8px; font-size: .9rem; }
+summary { cursor: pointer; color: var(--dim); }
+.notes { margin-top: 8px; padding-left: 18px; list-style: disc; font-size: .875rem; color: var(--dim); }
+.problems li { padding: 8px 0; border-top: 1px solid var(--line); font-size: .9rem; }
+.problems .error { color: var(--bad); font-weight: 600; }
+.problems .warning { color: var(--warn); font-weight: 600; }
+.problems .info { color: var(--dim); font-weight: 600; }
+@media (max-width: 800px) {
+  main { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  header, main { padding-left: 16px; padding-right: 16px; }
+  .rule { grid-template-columns: minmax(0, 1fr); }
+  .rule .why { grid-column: 1; }
+  input:not([type=radio], [type=checkbox]), textarea, select { font-size: 16px; }
+  select { height: 44px; }
+}

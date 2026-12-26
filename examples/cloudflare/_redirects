@@ -1,0 +1,5 @@
+/home              /                      301
+/about-us          /about                 301
+/shop/:category/:item  /products/:item?from=:category  302
+/docs/*            https://docs.example.com/:splat  301
+/app/*             /shell                 200

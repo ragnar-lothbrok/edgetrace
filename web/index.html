@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>edgetrace: test redirect rules</title>
+  <meta name="description" content="Paste a _redirects or vercel.json file, describe a request, and see which rule handles it and why.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2 12h5V4h7M11 1l3 3-3 3' fill='none' stroke='%230b6e5f' stroke-width='2'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>edgetrace</h1>
+    <p>Paste your redirect rules, describe a request, and see which rule handles it and why. Nothing leaves this page.</p>
+    <a href="https://github.com/ragnar-lothbrok/edgetrace">Source and command line</a>
+  </header>
+  <main>
+    <form id="form" autocomplete="off">
+      <fieldset class="platforms">
+        <legend>Platform</legend>
+        <label><input type="radio" name="platform" value="cloudflare"> Cloudflare</label>
+        <label><input type="radio" name="platform" value="netlify" checked> Netlify</label>
+        <label><input type="radio" name="platform" value="vercel"> Vercel</label>
+      </fieldset>
+
+      <label for="rules" id="rules-label">Rules</label>
+      <textarea id="rules" rows="11" spellcheck="false" wrap="off"></textarea>
+
+      <div class="row url">
+        <div><label for="method">Method</label>
+          <select id="method"><option>GET</option><option>HEAD</option><option>POST</option><option>PUT</option><option>DELETE</option></select></div>
+        <div><label for="url">URL or path</label><input id="url" spellcheck="false" autocapitalize="off"></div>
+      </div>
+      <div class="row">
+        <div><label for="country">Country code</label><input id="country" maxlength="2" placeholder="IN" autocapitalize="characters"></div>
+        <div><label for="cookies">Cookies</label><input id="cookies" spellcheck="false" autocapitalize="off" placeholder="name=value; other=1"></div>
+      </div>
+      <label for="headers">Headers, one per line</label>
+      <textarea id="headers" rows="2" spellcheck="false" placeholder="Accept-Language: en-US"></textarea>
+      <label for="files">Deployed files, one per line</label>
+      <textarea id="files" rows="3" spellcheck="false" placeholder="/index.html" aria-describedby="files-help"></textarea>
+      <p class="help" id="files-help">Optional. A file can win over a rule, so listing them makes the trace more exact.</p>
+      <label class="check" id="html-row" hidden><input type="checkbox" id="html-none"> Workers with <code>html_handling</code> set to <code>none</code></label>
+    </form>
+    <section id="output" aria-label="Trace" aria-live="polite"></section>
+  </main>
+  <script type="module" src="main.js"></script>
+</body>
+</html>

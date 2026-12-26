@@ -1,0 +1,44 @@
+{
+  "name": "edgetrace",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Trace how Cloudflare, Netlify and Vercel redirect and rewrite rules handle a request",
+  "license": "MIT",
+  "author": "Raghunandan Gupta",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ragnar-lothbrok/edgetrace.git"
+  },
+  "homepage": "https://ragnar-lothbrok.github.io/edgetrace/",
+  "type": "module",
+  "bin": {
+    "edgetrace": "dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=20.12"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "build:web": "node web/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"test/*.test.ts\"",
+    "prepare": "npm run build"
+  },
+  "dependencies": {
+    "path-to-regexp": "6.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "esbuild": "^0.28.2",
+    "typescript": "5.9"
+  }
+}

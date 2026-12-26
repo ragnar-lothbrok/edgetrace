@@ -1,0 +1,1 @@
+{ "platform": "netlify", "rules": "./loop_redirects", "tests": [{ "url": "/old", "expect": { "status": 302 } }] }

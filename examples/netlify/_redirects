@@ -1,0 +1,12 @@
+# Visitors from Australia and New Zealand get their own home page.
+# The "!" is needed because /index.html exists.
+/              /anz                   302!  Country=au,nz
+
+# Old shop links carried the product in the query string
+/store         id=:id  /products/:id  301
+
+/blog/*        /journal/:splat        301
+/api/*         https://api.example.com/:splat  200
+
+# Single-page app
+/*             /index.html            200

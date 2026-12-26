@@ -1,0 +1,11 @@
+{
+  "platform": "vercel",
+  "rules": "./vercel/vercel.json",
+  "tests": [
+    { "name": "old post, slash removed first", "url": "/old-blog/hello/", "expect": { "finalUrl": "/news/hello", "redirects": 2 } },
+    { "name": "visitor in the UK", "url": "/shop/tea", "country": "GB", "expect": { "status": 307, "finalUrl": "/uk/shop/tea" } },
+    { "name": "dashboard without a session", "url": "/dashboard", "expect": { "target": "/login", "headers": { "X-Frame-Options": "DENY" } } },
+    { "name": "dashboard with a session", "url": "/dashboard", "cookies": { "session": "abc" }, "expect": { "outcome": "pass-through" } },
+    { "name": "API is proxied", "url": "/api/items", "expect": { "target": "https://api.example.com/items" } }
+  ]
+}
