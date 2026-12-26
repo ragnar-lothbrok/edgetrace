@@ -89,6 +89,15 @@ test('a rewrite to the same path is ignored, and "/ /index.html 200" is fine', (
   assert.deepEqual(codes('/ /index.html 200'), []);
 });
 
+test('a wildcard redirect does not run again under its own destination', () => {
+  // Seen in Netlify's local matcher. The docs only say that looping rules are ignored.
+  const result = run('/* /new/:splat 301', '/a');
+  assert.deepEqual([result.outcome, result.finalUrl, result.redirects], ['redirect', 'https://example.com/new/a', 1]);
+  assert.match(result.hops[1]!.notes[0]!, /skipped to avoid a loop/);
+  assert.equal(first('/a/* / 301', '/a/x').location, '/');
+  assert.equal(run('/a /b\n/b /a', '/a').outcome, 'loop');
+});
+
 test('domain-level rules', () => {
   const rules = `http://blog.yoursite.com/* https://www.yoursite.com/blog/:splat 301!
 https://blog.yoursite.com/* https://www.yoursite.com/blog/:splat 301!`;

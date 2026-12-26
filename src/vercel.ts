@@ -116,6 +116,13 @@ export function parseVercel(text: string): RuleSet {
         }
       }
 
+      if (typeof destination === 'string') {
+        const names = new Set(compile(source).keys.map((k) => String(k.name)));
+        for (const c of conditions) if (c.type === 'has') for (const name of capturedNames(c)) names.add(name);
+        const stray = [...destination.replace(/#.*$/, '').matchAll(/:([A-Za-z_]\w*)/g)].find((m) => !names.has(m[1]!));
+        if (stray) return problem(`"destination" uses "${stray[0]}", but neither "source" nor "has" defines it.`);
+      }
+
       let status = 200;
       if (kind === 'redirects') {
         if (entry.permanent !== undefined && entry.statusCode !== undefined) return problem('"permanent" and "statusCode" cannot be used together.');
@@ -140,6 +147,15 @@ export function parseVercel(text: string): RuleSet {
     });
   }
   return set;
+}
+
+/** Names that a "has" entry makes available to the destination. */
+function capturedNames(c: Extract<Condition, { type: 'has' | 'missing' }>): string[] {
+  if (c.value === undefined) return c.key ? [c.key] : [];
+  const pattern = typeof c.value === 'string' ? c.value : c.value.re;
+  if (pattern === undefined) return [];
+  const names = [...pattern.matchAll(/\(\?<([A-Za-z]\w*)>/g)].map((m) => m[1]!);
+  return c.field === 'host' ? [...names, 'host'] : names;
 }
 
 /** Vercel compiles "source" with path-to-regexp 6.1.0 and these options. */

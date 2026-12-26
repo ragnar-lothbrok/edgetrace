@@ -34,7 +34,7 @@ function blocks(set: RuleSet, a: Rule, b: Rule): boolean {
     // An unforced rule steps aside for a file, so leave a later forced one alone.
     if (b.force && !a.force) return false;
     // Netlify skips a rewrite to the same path, which lets the later rule through.
-    if (a.kind === 'rewrite' && (a.destination === b.source || a.destination.includes(':'))) return false;
+    if (a.status === 200 && (a.destination === b.source || a.destination.includes(':'))) return false;
   }
   return segmentsCover(a.source, b.source, set.platform === 'netlify');
 }

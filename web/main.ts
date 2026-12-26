@@ -39,6 +39,7 @@ const SAMPLES: Record<Platform, { rules: string; url: string; files: string; cou
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const form = $<HTMLFormElement>('form');
 const output = $('output');
+const verdictBox = $('verdict');
 const field = (id: string) => $<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>(id);
 const lines = (id: string) => field(id).value.split('\n').map((l) => l.trim()).filter(Boolean);
 const platform = () => new FormData(form).get('platform') as Platform;
@@ -103,10 +104,10 @@ function render(): void {
     const verdict = el('div', `verdict ${tone}`, el('h2', '', TITLES[result.outcome]), el('p', '', result.summary));
     if (!tone || tone === 'warn') verdict.append(el('p', '', 'Final URL ', el('code', '', result.finalUrl), result.finalStatus ? `, status ${result.finalStatus}` : ''));
     for (const w of result.warnings) verdict.append(el('p', '', w));
-    parts.push(verdict);
-    if (result.hops.length) parts.push(el('h3', '', 'Step by step'), el('ol', 'hops', ...result.hops.map(hopCard)));
+    verdictBox.replaceChildren(verdict);
     if (set.diagnostics.length) {
-      parts.push(el('h3', '', 'About these rules'), el('ul', 'problems', ...set.diagnostics.map((d) => {
+      const n = set.diagnostics.length;
+      const box = el('details', 'about', el('summary', '', `${n} thing${n > 1 ? 's' : ''} to know about these rules`), el('ul', 'problems', ...set.diagnostics.map((d) => {
         const item = el('li', '', el('span', d.severity, d.severity[0]!.toUpperCase() + d.severity.slice(1)), ` ${d.where ? `${d.where}: ` : ''}${d.message} `);
         if (d.source) {
           const link = el('a', '', 'Source') as HTMLAnchorElement;
@@ -114,10 +115,13 @@ function render(): void {
           item.append(link);
         }
         return item;
-      })));
+      }))) as HTMLDetailsElement;
+      box.open = n <= 3;
+      parts.push(box);
     }
+    if (result.hops.length) parts.push(el('h3', '', 'Step by step'), el('ol', 'hops', ...result.hops.map(hopCard)));
   } catch (error) {
-    parts.push(el('div', 'verdict bad', el('h2', '', 'Cannot trace this request'), el('p', '', (error as Error).message)));
+    verdictBox.replaceChildren(el('div', 'verdict bad', el('h2', '', 'Cannot trace this request'), el('p', '', (error as Error).message)));
   }
   output.replaceChildren(...parts);
 }

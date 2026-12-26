@@ -138,6 +138,7 @@ edgetrace is a model built from public docs. It does not talk to any platform, s
 - **After a rewrite**, Netlify and Vercel docs do not say whether other rules are checked for the new path. edgetrace stops there and says so. Cloudflare documents that it stops.
 - **Netlify query rules:** the docs say a rule with `id=:id` matches only when no other parameters are present. Netlify's local matcher also accepts extra ones. edgetrace follows the docs.
 - **Netlify cookie names:** the docs say letter case is ignored. The local matcher does not ignore it. edgetrace follows the docs and adds a note when it matters.
+- **Netlify wildcard redirects** such as `/* /new/:splat 301` are skipped for a request that is already under `/new`, and later rules are not checked. The docs only say that looping rules are ignored. The details come from Netlify's local matcher.
 - **Netlify Pretty URLs** redirects are not simulated.
 - **Vercel `has` values:** edgetrace needs a pattern to match the whole value. The docs do not say so, and you get a note when part of a value matches.
 - **Cloudflare `/ /index.html 200`** is a valid rule and is never reported as a loop. Cloudflare's own parser ignores it while HTML handling is on, and edgetrace tells you that. See [workers-sdk issue 11824](https://github.com/cloudflare/workers-sdk/issues/11824). Use `--html-handling none` if your Worker has that setting.
@@ -147,7 +148,7 @@ edgetrace is a model built from public docs. It does not talk to any platform, s
 
 ## Where the rules come from
 
-Each platform's behaviour was taken from its docs and open source code in December 2026. The links are in [src/docs.ts](src/docs.ts) and appear next to each message. The unit tests start from the examples in those docs. If a platform does something else for you, please open an issue with the rule and the request.
+Each platform's behaviour was taken from its docs and open source code in December 2026. The links are in [src/docs.ts](src/docs.ts) and appear next to each message. The unit tests start from the examples in those docs. Before v0.1.0 the results were also compared with the platforms' published matching code on generated rules, outside this repo. That code is not included here, and the platforms' live servers were not tested. If a platform does something else for you, please open an issue with the rule and the request.
 
 ## Development
 

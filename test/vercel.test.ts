@@ -70,6 +70,12 @@ test('named captures from has', () => {
   assert.equal(first(rule, { url: '/a', cookies: { c: 'first-second' } }).location, '/b/second');
 });
 
+test('a destination may only use names that exist', () => {
+  assert.deepEqual(codes({ redirects: [{ source: '/a/:id', destination: '/b/:slug' }] }), ['bad-rule']);
+  assert.deepEqual(codes({ redirects: [{ source: '/a', destination: 'http://localhost:3000/b' }] }), []);
+  assert.deepEqual(codes({ redirects: [{ source: '/a', has: [{ type: 'query', key: 'id' }], destination: '/b/:id' }] }), []);
+});
+
 test('rewrites', () => {
   assert.equal(first({ rewrites: [{ source: '/(.*)', destination: '/index.html' }] }, '/any/page').target, '/index.html');
   assert.equal(first({ rewrites: [{ source: '/resize/:width/:height', destination: '/api/sharp' }] }, '/resize/10/20').target, '/api/sharp?width=10&height=20');

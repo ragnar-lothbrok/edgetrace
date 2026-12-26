@@ -150,6 +150,18 @@ function matchPath(source: string, path: string, ignoreCase = false): Record<str
 const fill = (template: string, captures: Record<string, string>): string =>
   template.replace(/:([A-Za-z_]\w*)/g, (whole, name: string) => captures[name] ?? whole);
 
+/**
+ * Netlify's local matcher drops a "/*" rule, other than a rewrite, when the
+ * request path starts with the fixed part of a destination under that "/*".
+ */
+function alreadyThere(rule: Rule, url: URL): boolean {
+  if (rule.status === 200 || !rule.source.endsWith('/*')) return false;
+  const fixed = rule.destination.split('/:splat')[0]!;
+  const path = isAbsolute(fixed) ? (fixed.startsWith(`${url.origin}/`) ? fixed.slice(url.origin.length) : '') : fixed;
+  // Only a destination that the rule itself matches can loop.
+  return path !== '' && url.pathname.startsWith(path) && matchPath(rule.source, path) !== null;
+}
+
 /** For an unsupported pattern: could it match, going by the part before the first special character? */
 function mightMatch(source: string, path: string): boolean {
   return path.startsWith(source.split(/[:*]/)[0]!);
@@ -260,8 +272,15 @@ export function decideNetlify(set: RuleSet, req: HopRequest, options: TraceOptio
 
     const target = new URL(fill(rule.destination, values), req.url);
     const external = target.origin !== req.url.origin;
-    if (rule.kind === 'rewrite' && !external && samePath(target.pathname, pathname)) {
+    if (rule.status === 200 && !external && samePath(target.pathname, pathname)) {
       checks.push(check(rule, 'near', 'Matches, but it would rewrite the path to itself. Netlify ignores such rules.'));
+      continue;
+    }
+    if (alreadyThere(rule, req.url)) {
+      checks.push(check(rule, 'near', 'Matches, but the request is already under the destination, so Netlify skips the rule to avoid a loop.'));
+      notes.push(`${rule.where} is skipped to avoid a loop, and later rules are not checked. The docs only say that looping rules are ignored; the details come from Netlify's local matcher, so check this on a deploy.`);
+      decidedBy = `the loop check on ${rule.where}`;
+      decision = { ...base, action: 'pass-through', status: file ? 200 : null, target: file ?? pathname };
       continue;
     }
     decidedBy = rule.where;
