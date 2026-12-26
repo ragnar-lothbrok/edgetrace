@@ -63,7 +63,14 @@ edgetrace check dist/_redirects -p cloudflare --strict
 
 ## Tests in CI
 
-Write down what should happen, for example in `redirects.test.json`:
+Say `public/_redirects` holds these rules. The `!` is needed because the site has an `/index.html`, which would otherwise win:
+
+```
+/           /anz              302!  Country=au,nz
+/blog/*     /journal/:splat   301
+```
+
+Write down what should happen in `redirects.test.json`:
 
 ```json
 {
@@ -77,7 +84,13 @@ Write down what should happen, for example in `redirects.test.json`:
 }
 ```
 
-Then run it. The exit code is 1 when a test fails or the rules file has an error.
+Then run it:
+
+```sh
+npx github:ragnar-lothbrok/edgetrace test redirects.test.json
+```
+
+In CI, the same command fails the job when a test fails:
 
 ```yaml
 # .github/workflows/redirects.yml
@@ -96,6 +109,18 @@ jobs:
 
 Add `--strict` to fail on warnings too, such as rules that are never reached.
 
+### Exit codes
+
+| Code | `trace` | `test` | `check` |
+| --- | --- | --- | --- |
+| 0 | The request was traced | All tests passed | No errors in the rules file |
+| 1 | A loop, too many redirects, or an unsupported rule | A test failed, or the rules file has an error | The rules file has an error |
+| 2 | Wrong usage | Wrong usage | Wrong usage |
+
+With `--strict`, warnings about the rules file also give 1 in `test` and `check`. Wrong usage covers things like an unknown option, a missing platform, a file that cannot be read, or a test file with a typo in a field name.
+
+### Test file fields
+
 What you can expect:
 
 | Field | Meaning |
@@ -107,7 +132,17 @@ What you can expect:
 | `redirects` | Number of redirects on the way |
 | `headers` | Response headers added by `vercel.json` |
 
-A test can also set `method`, `headers`, `cookies` and `country`. The file can set `files`, `hosts` (other hosts served by the same rules), `htmlHandling`, `maxRedirects` and `longChain`. Unknown fields are an error, so a typo cannot pass quietly. There are complete examples in [examples](examples).
+A test can also set `method`, `headers`, `cookies` and `country`. Next to `platform`, `rules` and `tests`, the file can set:
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `files` | not known | Paths of the deployed files |
+| `hosts` | none | Other hosts served by the same rules |
+| `htmlHandling` | `"auto"` | Cloudflare Workers `html_handling`: `"auto"` or `"none"` |
+| `maxRedirects` | 20 | Redirects to follow before giving up with `too-many-redirects` |
+| `longChain` | 2 | Warn when a request goes through more redirects than this |
+
+Unknown fields are an error, so a typo cannot pass quietly. There are complete examples in [examples](examples).
 
 ## What it covers
 
@@ -166,4 +201,4 @@ edgetrace is not affiliated with Cloudflare, Netlify or Vercel.
 
 ## License
 
-MIT
+[MIT](LICENSE)
