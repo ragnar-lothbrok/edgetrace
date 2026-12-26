@@ -46,7 +46,7 @@ warning: line 2: Never used: line 1 (/blog/*     /journal/:splat   301) matches 
 
 You always name the platform: `cloudflare`, `netlify` or `vercel`. edgetrace does not guess it, because the same `_redirects` line can mean different things.
 
-More options:
+More options. Here `edgetrace` stands for `npx github:ragnar-lothbrok/edgetrace`:
 
 ```sh
 # Cookies, headers and country
