@@ -69,7 +69,8 @@ export function trace(set: RuleSet, request: MockRequest, options: TraceOptions 
       const redirected = hops.length > 1;
       const outcome = redirected ? 'redirect' : hop.action;
       const served = hop.action === 'rewrite' ? `${hop.rule} serves ${hop.target}` : hop.rule ? `${hop.rule} answers` : hop.status === 404 ? 'nothing matches' : hop.status ? `serves ${hop.target}` : 'no rule matches, so the site answers';
-      return finish(outcome, `${redirected ? `${hops.length - 1} redirect${hops.length > 2 ? 's' : ''}, then ` : ''}${served}.`, hop.external ? null : hop.status, hop.external);
+      const sentence = `${redirected ? `${hops.length - 1} redirect${hops.length > 2 ? 's' : ''}, then ` : ''}${served}.`;
+      return finish(outcome, hop.rule ? sentence : sentence[0]!.toUpperCase() + sentence.slice(1), hop.external ? null : hop.status, hop.external);
     }
 
     const next = new URL(hop.location!, url);
