@@ -12,7 +12,7 @@
   <nav class="top" aria-label="Docs"><div><strong>edgetrace</strong><a href="index.html">Overview</a><a href="cli.html" aria-current="page">Command line</a><a href="test-file.html">Test file</a><a href="platforms.html">Platforms</a><a href="api.html">Library</a><a href="../">Open the tool</a><a href="https://github.com/ragnar-lothbrok/edgetrace">Source</a></div></nav>
   <main>
 <h1>Command line</h1>
-<p class="lead">Three commands: <code>trace</code> follows one request, <code>check</code> looks for mistakes in a rules file, and <code>test</code> runs a file of expected outcomes.</p>
+<p class="lead">Four commands: <code>trace</code> follows one request, <code>list</code> follows many, <code>check</code> looks for mistakes in a rules file, and <code>test</code> runs a file of expected outcomes.</p>
 
 <h2>Run it</h2>
 <p>You need Node.js 20.12 or later. edgetrace is not on npm. Run it straight from GitHub:</p>
@@ -50,6 +50,40 @@ Final status: not known from the rules alone</code></pre>
 <h3>Marks in the output</h3>
 <div class="table"><table><thead><tr><th>Mark</th><th>Meaning</th></tr></thead><tbody><tr><td><code>✓</code></td><td>This rule decided the response.</td></tr><tr><td><code>~</code></td><td>Near miss. The reason says what was missing.</td></tr><tr><td><code>-</code></td><td>Would match, but an earlier rule or a file came first.</td></tr><tr><td><code>+</code></td><td>Adds response headers and lets checking go on (Vercel <code>headers</code>).</td></tr><tr><td><code>?</code></td><td>The rule may apply, but edgetrace cannot model it.</td></tr><tr><td><code>·</code></td><td>Does not match. Hidden unless you pass <code>--all</code>.</td></tr></tbody></table></div>
 
+<h3>netlify.toml</h3>
+<p>A Netlify rules file whose name ends in <code>.toml</code> is read as a <code>netlify.toml</code>. Its <code>[[redirects]]</code> tables are the rules and its <code>[[headers]]</code> tables add response headers. Rules are named by their place in the file, such as <code>redirects[2]</code>.</p>
+<pre><code>edgetrace trace netlify.toml /blog/hello -p netlify</code></pre>
+<h3>Response headers</h3>
+<p>For Cloudflare and Netlify, <code>--headers-file</code> names a <code>_headers</code> file. Each step then lists the header rules that matched, marked <code>+</code>, and the headers they give:</p>
+<pre><code>edgetrace trace _redirects /app/settings -p cloudflare --headers-file _headers</code></pre><pre><code>1. GET https://example.com/app/settings
+   ✓ line 5: /app/*             /shell                 200
+       First rule whose source matches the path.
+   + _headers line 2: /*
+       Matches and changes response headers.
+   + _headers line 7: /app/*
+       Matches and changes response headers.
+   · 4 other rules do not match (--all shows them)
+   =&gt; rewrite 200 /shell (line 5)
+   header x-frame-options: DENY
+   header cache-control: no-store
+   header x-app-section: settings</code></pre>
+<p>That run used the files in the repository's <code>examples/cloudflare</code> folder. Only headers from your own rules are shown, not the defaults a platform adds.</p>
+
+<h2>list</h2>
+<pre><code>edgetrace list &lt;rules file&gt; &lt;urls file&gt; --platform &lt;name&gt; [options]</code></pre>
+<p>Traces every URL in a file and prints one line for each: where it ends up, the status codes on the way, and the first rule that applied. The URLs file has one URL or path per line, with <code>#</code> for comments, or is a sitemap, from which every <code>&lt;loc&gt;</code> is taken. The request options of <code>trace</code> apply to every URL.</p>
+<pre><code>$ edgetrace list _redirects old-urls.txt -p cloudflare
+/home            →  /  [301 → ?]  line 1
+/about-us        →  /about  [301 → ?]  line 2
+/shop/cups/blue  →  /products/blue?from=cups  [302 → ?]  line 3
+/docs/start      →  https://docs.example.com/start  [301]  line 4
+/app/settings    serves /shell  [200]  line 5
+/contact         no rule  [?]
+
+6 URLs: 4 redirected, 1 rewritten, 1 unchanged</code></pre>
+<p>A <code>?</code> is a status the rules alone do not decide. Add <code>--dir</code> or <code>--file</code> and it becomes 200 or 404. A URL that loops is marked <code>LOOP</code>, and the command exits with 1.</p>
+<p><code>--write-tests starter.test.json</code> also saves what happens now as a <a href="test-file.html">test file</a>. The tests expect today's behaviour, right or wrong, so read them before you rely on them. An existing file is never overwritten.</p>
+
 <h2>check</h2>
 <pre><code>edgetrace check &lt;rules file&gt; --platform &lt;name&gt; [--strict] [--json]</code></pre>
 <p>Reads the rules file and reports problems without tracing a request: lines the platform ignores, rules that are never reached, rules that loop on their own, and limits.</p>
@@ -62,12 +96,12 @@ warning: line 1: Redirects to itself. Netlify treats a path with and without a t
 <p>Runs every request in a <a href="test-file.html">test file</a> and compares the result with what you expect. A failing test prints its full trace.</p>
 
 <h2>Options</h2>
-<div class="table"><table><thead><tr><th>Option</th><th>Commands</th><th>Meaning</th></tr></thead><tbody><tr><td><code>-p</code>, <code>--platform</code></td><td>trace, check</td><td><code>cloudflare</code>, <code>netlify</code> or <code>vercel</code>. Required. A test file names its own platform.</td></tr><tr><td><code>-X</code>, <code>--method</code></td><td>trace</td><td>Request method. Default <code>GET</code>.</td></tr><tr><td><code>-H</code>, <code>--header</code></td><td>trace</td><td>A request header as <code>"Name: value"</code>. Can be repeated.</td></tr><tr><td><code>-b</code>, <code>--cookie</code></td><td>trace</td><td>A cookie as <code>name=value</code>. Can be repeated.</td></tr><tr><td><code>--country</code></td><td>trace</td><td>The visitor's two-letter country code, such as <code>IN</code>.</td></tr><tr><td><code>--dir</code></td><td>trace</td><td>The folder that gets deployed. Its files are used in the trace, since a file can win over a rule.</td></tr><tr><td><code>--file</code></td><td>trace</td><td>One deployed file, such as <code>/index.html</code>. Can be repeated.</td></tr><tr><td><code>--host</code></td><td>trace</td><td>Another host served by the same rules. A redirect to it is followed instead of ending the trace. Can be repeated.</td></tr><tr><td><code>--html-handling</code></td><td>trace, check</td><td>Cloudflare Workers <code>html_handling</code>: <code>auto</code> (default) or <code>none</code>.</td></tr><tr><td><code>--all</code></td><td>trace, test</td><td>Also list the rules that do not match.</td></tr><tr><td><code>--json</code></td><td>all</td><td>Print JSON instead of text.</td></tr><tr><td><code>--strict</code></td><td>check, test</td><td>Fail on warnings about the rules file too.</td></tr><tr><td><code>-h</code>, <code>--help</code></td><td></td><td>Print the usage text.</td></tr></tbody></table></div>
+<div class="table"><table><thead><tr><th>Option</th><th>Commands</th><th>Meaning</th></tr></thead><tbody><tr><td><code>-p</code>, <code>--platform</code></td><td>trace, list, check</td><td><code>cloudflare</code>, <code>netlify</code> or <code>vercel</code>. Required. A test file names its own platform.</td></tr><tr><td><code>-X</code>, <code>--method</code></td><td>trace, list</td><td>Request method. Default <code>GET</code>.</td></tr><tr><td><code>-H</code>, <code>--header</code></td><td>trace, list</td><td>A request header as <code>"Name: value"</code>. Can be repeated.</td></tr><tr><td><code>-b</code>, <code>--cookie</code></td><td>trace, list</td><td>A cookie as <code>name=value</code>. Can be repeated.</td></tr><tr><td><code>--country</code></td><td>trace, list</td><td>The visitor's two-letter country code, such as <code>IN</code>.</td></tr><tr><td><code>--dir</code></td><td>trace, list</td><td>The folder that gets deployed. Its files are used in the trace, since a file can win over a rule.</td></tr><tr><td><code>--file</code></td><td>trace, list</td><td>One deployed file, such as <code>/index.html</code>. Can be repeated.</td></tr><tr><td><code>--host</code></td><td>trace, list</td><td>Another host served by the same rules. A redirect to it is followed instead of ending the trace. Can be repeated.</td></tr><tr><td><code>--html-handling</code></td><td>trace, list, check</td><td>Cloudflare Workers <code>html_handling</code>: <code>auto</code> (default) or <code>none</code>.</td></tr><tr><td><code>--headers-file</code></td><td>trace, list, check</td><td>A <code>_headers</code> file for Cloudflare or Netlify. Its headers are shown, and its problems are reported.</td></tr><tr><td><code>--all</code></td><td>trace, test</td><td>Also list the rules that do not match.</td></tr><tr><td><code>--json</code></td><td>all</td><td>Print JSON instead of text.</td></tr><tr><td><code>--strict</code></td><td>check, test, list</td><td>Fail on warnings about the rules file too.</td></tr><tr><td><code>--write-tests</code></td><td>list</td><td>Save what happens now as a new test file.</td></tr><tr><td><code>-h</code>, <code>--help</code></td><td></td><td>Print the usage text.</td></tr></tbody></table></div>
 <p>There is no config file and edgetrace reads no environment variables. Everything is a flag or a field in the test file.</p>
 
 <h2>Exit codes</h2>
-<div class="table"><table><thead><tr><th>Code</th><th>trace</th><th>test</th><th>check</th></tr></thead><tbody><tr><td>0</td><td>The request was traced</td><td>All tests passed</td><td>No errors in the rules file</td></tr><tr><td>1</td><td>A loop, too many redirects, or an unsupported rule</td><td>A test failed, or the rules file has an error</td><td>The rules file has an error</td></tr><tr><td>2</td><td>Wrong usage</td><td>Wrong usage</td><td>Wrong usage</td></tr></tbody></table></div>
-<p>With <code>--strict</code>, warnings about the rules file also give 1 in <code>test</code> and <code>check</code>. Wrong usage covers an unknown option, a missing platform, a file that cannot be read, and a test file with a typo in a field name.</p>
+<div class="table"><table><thead><tr><th>Code</th><th>trace</th><th>test</th><th>check</th><th>list</th></tr></thead><tbody><tr><td>0</td><td>The request was traced</td><td>All tests passed</td><td>No errors in the rules file</td><td>Every URL was traced</td></tr><tr><td>1</td><td>A loop, too many redirects, or an unsupported rule</td><td>A test failed, or the rules file has an error</td><td>The rules file has an error</td><td>A URL hit a loop, too many redirects or an unsupported rule, or the rules file has an error</td></tr><tr><td>2</td><td>Wrong usage</td><td>Wrong usage</td><td>Wrong usage</td><td>Wrong usage</td></tr></tbody></table></div>
+<p>With <code>--strict</code>, warnings about the rules file also give 1 in <code>test</code>, <code>check</code> and <code>list</code>. An error in a <code>_headers</code> file counts like one in the rules file. Wrong usage covers an unknown option, a missing platform, a file that cannot be read, and a test file with a typo in a field name.</p>
 
 <h2>JSON output</h2>
 <p><code>trace --json</code> prints the trace result described under <a href="api.html#result">Library</a>, plus a <code>diagnostics</code> list for the rules file. Shortened:</p>
@@ -98,7 +132,7 @@ warning: line 1: Redirects to itself. Netlify treats a path with and without a t
   &quot;warnings&quot;: [],
   &quot;diagnostics&quot;: []
 }</code></pre>
-<p><code>check --json</code> prints the diagnostics list alone. <code>test --json</code> prints <code>passed</code>, <code>failed</code>, one entry per case with its trace, and the diagnostics.</p>
+<p><code>check --json</code> prints the diagnostics list alone. <code>list --json</code> prints <code>results</code>, one trace per URL with its <code>url</code>, and the diagnostics. <code>test --json</code> prints <code>passed</code>, <code>failed</code>, one entry per case with its trace, and the diagnostics.</p>
   </main>
   <footer>edgetrace is MIT licensed and is not affiliated with Cloudflare, Netlify or Vercel.</footer>
 </body>

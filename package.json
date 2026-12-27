@@ -34,7 +34,8 @@
     "prepare": "npm run build"
   },
   "dependencies": {
-    "path-to-regexp": "6.1.0"
+    "path-to-regexp": "6.1.0",
+    "smol-toml": "1.9.1"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",

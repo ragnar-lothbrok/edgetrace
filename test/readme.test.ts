@@ -72,3 +72,29 @@ test('documented defaults for maxRedirects and longChain', async () => {
   assert.equal(go(2).warnings.length, 0);
   assert.equal(go(3).warnings.length, 1);
 });
+
+test('README examples for netlify.toml, headers and URL lists print what they show', () => {
+  const inRepo = (after: string) => {
+    const args = /edgetrace (.*)/.exec(block(after, 'sh'))![1]!.split(' ');
+    return spawnSync(process.execPath, [join(root, 'src/cli.ts'), ...args], { cwd: root, encoding: 'utf8' });
+  };
+  /** The plain block that follows the first command block of a section. */
+  const output = (after: string) => {
+    const rest = readme.slice(readme.indexOf(after));
+    const found = /^```sh\n[\s\S]*?^```\n+```\n([\s\S]*?)^```$/m.exec(rest);
+    assert.ok(found, `no output block after "${after}"`);
+    return found[1]!;
+  };
+  const toml = inRepo('### netlify.toml');
+  assert.equal(toml.status, 0, toml.stderr);
+  assert.match(toml.stdout, /redirect 301 \/journal\/hello \(redirects\[2\]\)/);
+
+  const headers = inRepo('### Response headers');
+  assert.equal(headers.status, 0, headers.stderr);
+  const shown = output('### Response headers').split('   ...')[0]!;
+  assert.ok(headers.stdout.startsWith(shown), headers.stdout);
+
+  const list = inRepo('### A list of URLs');
+  assert.equal(list.status, 0, list.stderr);
+  assert.equal(list.stdout, output('### A list of URLs'));
+});

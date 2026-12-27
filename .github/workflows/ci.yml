@@ -23,3 +23,5 @@ jobs:
         with:
           node-version: 20
       - run: node dist/cli.js test examples/netlify.test.json
+      - run: node dist/cli.js test examples/netlify-toml.test.json
+      - run: node dist/cli.js test examples/cloudflare.test.json

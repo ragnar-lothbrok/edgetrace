@@ -4,7 +4,9 @@ import type {
 import { PLATFORMS } from './types.ts';
 import { findUnreachable } from './analyze.ts';
 import { decideCloudflare, parseCloudflare } from './cloudflare.ts';
+import { applyHeaderRules } from './headers.ts';
 import { decideNetlify, parseNetlify } from './netlify.ts';
+import { parseNetlifyToml } from './netlify-toml.ts';
 import { decideVercel, parseVercel } from './vercel.ts';
 import { getHeader, isAbsolute } from './util.ts';
 
@@ -14,8 +16,11 @@ const DECIDE = { cloudflare: decideCloudflare, netlify: decideNetlify, vercel: d
 export function parseRules(text: string, platform: Platform, options: ParseOptions = {}): RuleSet {
   if (!PLATFORMS.includes(platform)) throw new Error(`Unknown platform "${platform}". Use ${PLATFORMS.join(', ')}.`);
   const clean = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+  const format = options.format ?? 'redirects';
+  if (format !== 'redirects' && format !== 'toml') throw new Error(`Unknown format "${String(format)}". Use redirects or toml.`);
+  if (format === 'toml' && platform !== 'netlify') throw new Error('Only Netlify rules can be read from a .toml file.');
   const set = platform === 'cloudflare' ? parseCloudflare(clean, options)
-    : platform === 'netlify' ? parseNetlify(clean) : parseVercel(clean);
+    : platform === 'netlify' ? (format === 'toml' ? parseNetlifyToml(clean) : parseNetlify(clean)) : parseVercel(clean);
   set.diagnostics.push(...findUnreachable(set));
   const at = (d: Diagnostic) => Number(/line (\d+)/.exec(d.where ?? '')?.[1] ?? 0);
   set.diagnostics.sort((a, b) => at(a) - at(b));
@@ -62,6 +67,7 @@ export function trace(set: RuleSet, request: MockRequest, options: TraceOptions 
     seen.set(key, hops.length);
     const req: HopRequest = { method, url, headers, cookies, country: request.country };
     const hop: Hop = { method, url: url.href, ...DECIDE[set.platform](set, req, options) };
+    applyHeaderRules(hop, req, set, options.headerRules);
     hops.push(hop);
 
     if (hop.action === 'unsupported') return finish('unsupported', `Not supported: ${hop.rule} may decide this request, and edgetrace cannot simulate it.`);

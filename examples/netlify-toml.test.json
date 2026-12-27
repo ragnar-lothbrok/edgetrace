@@ -1,0 +1,13 @@
+{
+  "platform": "netlify",
+  "rules": "./netlify-toml/netlify.toml",
+  "files": ["/index.html", "/anz/index.html", "/assets/app.js"],
+  "tests": [
+    { "name": "home page in New Zealand", "url": "/", "country": "NZ", "expect": { "status": 302, "finalUrl": "/anz", "rule": "redirects[0]" } },
+    { "name": "home page elsewhere", "url": "/", "country": "IN", "expect": { "status": 200, "target": "/index.html", "headers": { "X-Frame-Options": "DENY" } } },
+    { "name": "old product link", "url": "/store?id=42", "expect": { "status": 301, "rule": "redirects[1]" } },
+    { "name": "blog posts moved", "url": "/blog/2024/hello", "expect": { "location": "/journal/2024/hello", "redirects": 1, "finalStatus": 200 } },
+    { "name": "API is proxied, without the site's headers", "url": "/api/v1/items", "expect": { "outcome": "rewrite", "target": "https://api.example.com/v1/items", "headers": { "X-Frame-Options": null } } },
+    { "name": "assets are cached for a year", "url": "/assets/app.js", "expect": { "target": "/assets/app.js", "headers": { "Cache-Control": "public, max-age=31536000, immutable" } } }
+  ]
+}

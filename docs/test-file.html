@@ -35,21 +35,35 @@ ok   home page in New Zealand
 2 passed, 0 failed</code></pre>
 
 <h2>File fields</h2>
-<div class="table"><table><thead><tr><th>Field</th><th>Required</th><th>Default</th><th>Meaning</th></tr></thead><tbody><tr><td><code>platform</code></td><td>yes</td><td></td><td><code>cloudflare</code>, <code>netlify</code> or <code>vercel</code>.</td></tr><tr><td><code>rules</code></td><td>yes</td><td></td><td>Path of the rules file, relative to the test file.</td></tr><tr><td><code>tests</code></td><td>yes</td><td></td><td>A non-empty list of cases.</td></tr><tr><td><code>files</code></td><td>no</td><td>not known</td><td>Paths of the deployed files, such as <code>/index.html</code>. A file can win over a rule, so this makes results exact.</td></tr><tr><td><code>hosts</code></td><td>no</td><td>none</td><td>Other hosts served by the same rules. Redirects to them are followed.</td></tr><tr><td><code>htmlHandling</code></td><td>no</td><td><code>"auto"</code></td><td>Cloudflare Workers <code>html_handling</code>: <code>"auto"</code> or <code>"none"</code>.</td></tr><tr><td><code>maxRedirects</code></td><td>no</td><td>20</td><td>Redirects to follow before giving up with <code>too-many-redirects</code>.</td></tr><tr><td><code>longChain</code></td><td>no</td><td>2</td><td>Warn when a request goes through more redirects than this.</td></tr><tr><td><code>$schema</code></td><td>no</td><td></td><td>Ignored by edgetrace. Lets an editor check the file.</td></tr></tbody></table></div>
+<div class="table"><table><thead><tr><th>Field</th><th>Required</th><th>Default</th><th>Meaning</th></tr></thead><tbody><tr><td><code>platform</code></td><td>yes</td><td></td><td><code>cloudflare</code>, <code>netlify</code> or <code>vercel</code>.</td></tr><tr><td><code>rules</code></td><td>yes</td><td></td><td>Path of the rules file, relative to the test file. A name that ends in <code>.toml</code> is read as a <code>netlify.toml</code>.</td></tr><tr><td><code>headersFile</code></td><td>no</td><td>none</td><td>Path of a <code>_headers</code> file, relative to the test file. Cloudflare and Netlify only.</td></tr><tr><td><code>tests</code></td><td>yes</td><td></td><td>A non-empty list of cases.</td></tr><tr><td><code>files</code></td><td>no</td><td>not known</td><td>Paths of the deployed files, such as <code>/index.html</code>. A file can win over a rule, so this makes results exact.</td></tr><tr><td><code>hosts</code></td><td>no</td><td>none</td><td>Other hosts served by the same rules. Redirects to them are followed.</td></tr><tr><td><code>htmlHandling</code></td><td>no</td><td><code>"auto"</code></td><td>Cloudflare Workers <code>html_handling</code>: <code>"auto"</code> or <code>"none"</code>.</td></tr><tr><td><code>maxRedirects</code></td><td>no</td><td>20</td><td>Redirects to follow before giving up with <code>too-many-redirects</code>.</td></tr><tr><td><code>longChain</code></td><td>no</td><td>2</td><td>Warn when a request goes through more redirects than this.</td></tr><tr><td><code>$schema</code></td><td>no</td><td></td><td>Ignored by edgetrace. Lets an editor check the file.</td></tr></tbody></table></div>
 
 <h2>Case fields</h2>
 <div class="table"><table><thead><tr><th>Field</th><th>Required</th><th>Meaning</th></tr></thead><tbody><tr><td><code>url</code></td><td>yes</td><td>A path such as <code>/blog/faq?x=1</code>, or a full URL. A path is traced on <code>https://example.com</code>.</td></tr><tr><td><code>expect</code></td><td>yes</td><td>What should happen. It needs at least one field, so that a case cannot pass by saying nothing.</td></tr><tr><td><code>name</code></td><td>no</td><td>Shown in the report. Defaults to the method and URL.</td></tr><tr><td><code>method</code></td><td>no</td><td>Request method. Default <code>GET</code>.</td></tr><tr><td><code>headers</code></td><td>no</td><td>Request headers, as an object.</td></tr><tr><td><code>cookies</code></td><td>no</td><td>Cookies, as an object.</td></tr><tr><td><code>country</code></td><td>no</td><td>The visitor's two-letter country code.</td></tr></tbody></table></div>
 
 <h2>What you can expect</h2>
 <p>Only the fields you list are compared.</p>
-<div class="table"><table><thead><tr><th>Field</th><th>Compared with</th></tr></thead><tbody><tr><td><code>outcome</code></td><td><code>pass-through</code>, <code>rewrite</code>, <code>redirect</code>, <code>loop</code>, <code>too-many-redirects</code> or <code>unsupported</code>.</td></tr><tr><td><code>status</code></td><td>Status of the first response.</td></tr><tr><td><code>location</code></td><td>First <code>Location</code> header. Use <code>null</code> to say there is no redirect.</td></tr><tr><td><code>rule</code></td><td>The rule behind the first response, such as <code>"line 3"</code> or <code>"redirects[0]"</code>. Use <code>null</code> for none.</td></tr><tr><td><code>finalUrl</code></td><td>Where the visitor ends up. Start it with <code>/</code> to ignore the host.</td></tr><tr><td><code>finalStatus</code></td><td>Status of the last response. It is <code>null</code> when the rules alone do not decide it, for example when no file list is given.</td></tr><tr><td><code>target</code></td><td>The file, path or URL that answers the last request.</td></tr><tr><td><code>redirects</code></td><td>Number of redirects on the way.</td></tr><tr><td><code>headers</code></td><td>Response headers added by <code>vercel.json</code> on the last response.</td></tr></tbody></table></div>
+<div class="table"><table><thead><tr><th>Field</th><th>Compared with</th></tr></thead><tbody><tr><td><code>outcome</code></td><td><code>pass-through</code>, <code>rewrite</code>, <code>redirect</code>, <code>loop</code>, <code>too-many-redirects</code> or <code>unsupported</code>.</td></tr><tr><td><code>status</code></td><td>Status of the first response.</td></tr><tr><td><code>location</code></td><td>First <code>Location</code> header. Use <code>null</code> to say there is no redirect.</td></tr><tr><td><code>rule</code></td><td>The rule behind the first response, such as <code>"line 3"</code> or <code>"redirects[0]"</code>. Use <code>null</code> for none.</td></tr><tr><td><code>finalUrl</code></td><td>Where the visitor ends up. Start it with <code>/</code> to ignore the host.</td></tr><tr><td><code>finalStatus</code></td><td>Status of the last response. It is <code>null</code> when the rules alone do not decide it, for example when no file list is given.</td></tr><tr><td><code>target</code></td><td>The file, path or URL that answers the last request.</td></tr><tr><td><code>redirects</code></td><td>Number of redirects on the way.</td></tr><tr><td><code>headers</code></td><td>Response headers on the last response, from <code>vercel.json</code>, a <code>_headers</code> file or <code>netlify.toml</code>. Use <code>null</code> for a header that must not be set.</td></tr></tbody></table></div>
+
+<h2>Testing headers</h2>
+<p>Name the <code>_headers</code> file, then say which headers the last response must have. Names are compared without regard to letter case.</p>
+<pre><code>{
+  &quot;platform&quot;: &quot;cloudflare&quot;,
+  &quot;rules&quot;: &quot;./public/_redirects&quot;,
+  &quot;headersFile&quot;: &quot;./public/_headers&quot;,
+  &quot;tests&quot;: [
+    { &quot;url&quot;: &quot;/app/settings&quot;, &quot;expect&quot;: { &quot;headers&quot;: { &quot;Cache-Control&quot;: &quot;no-store&quot; } } },
+    { &quot;url&quot;: &quot;/&quot;, &quot;expect&quot;: { &quot;headers&quot;: { &quot;X-App-Section&quot;: null } } }
+  ]
+}</code></pre>
+<h2>Starting from a list of URLs</h2>
+<p>You do not have to write the first test file by hand. <code>edgetrace list</code> with <code>--write-tests</code> traces a list of URLs and saves one test for each, expecting what the rules do today. See the <a href="cli.html">command line page</a>.</p>
 
 <h2>Rules that protect you from a false pass</h2>
 <ul>
   <li>An unknown field anywhere in the file is an error with exit code 2. A typo such as <code>"stauts"</code> cannot pass quietly.</li>
   <li>An empty <code>expect</code> is an error.</li>
   <li>If a case runs into a rule edgetrace cannot model, the case fails, unless it expects <code>"outcome": "unsupported"</code>.</li>
-  <li>An error in the rules file fails the run even when every case passes. Add <code>--strict</code> to treat warnings the same way.</li>
+  <li>An error in the rules file or the headers file fails the run even when every case passes. Add <code>--strict</code> to treat warnings the same way.</li>
 </ul>
 
 <h2>Editor support</h2>
@@ -72,7 +86,7 @@ jobs:
         with:
           node-version: 24
       - run: npx --yes github:ragnar-lothbrok/edgetrace#v0.1.0 test redirects.test.json</code></pre>
-<p>The repository's <code>examples</code> folder has a complete rules file and test file for each platform.</p>
+<p>The repository's <code>examples</code> folder has a complete rules file and test file for each platform, and one for a <code>netlify.toml</code>.</p>
   </main>
   <footer>edgetrace is MIT licensed and is not affiliated with Cloudflare, Netlify or Vercel.</footer>
 </body>

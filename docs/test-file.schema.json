@@ -9,7 +9,8 @@
   "properties": {
     "$schema": { "type": "string" },
     "platform": { "enum": ["cloudflare", "netlify", "vercel"], "description": "Which platform the rules are for. It is never guessed." },
-    "rules": { "type": "string", "description": "Path of the rules file, relative to this file." },
+    "rules": { "type": "string", "description": "Path of the rules file, relative to this file. A name that ends in .toml is read as a netlify.toml." },
+    "headersFile": { "type": "string", "description": "Path of a _headers file, relative to this file. Cloudflare and Netlify only." },
     "files": { "type": "array", "items": { "type": "string" }, "description": "Paths of the deployed files, such as /index.html. Leave out if unknown." },
     "hosts": { "type": "array", "items": { "type": "string" }, "description": "Other hosts served by the same rules." },
     "htmlHandling": { "enum": ["auto", "none"], "default": "auto", "description": "Cloudflare Workers html_handling." },
@@ -42,7 +43,7 @@
               "finalStatus": { "type": ["integer", "null"], "description": "Status of the last response, or null when the rules alone do not decide it." },
               "target": { "type": "string", "description": "File, path or URL that answers the last request." },
               "redirects": { "type": "integer", "minimum": 0, "description": "Number of redirects on the way." },
-              "headers": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Response headers set by vercel.json on the last response." }
+              "headers": { "type": "object", "additionalProperties": { "type": ["string", "null"] }, "description": "Response headers on the last response, from vercel.json, a _headers file or netlify.toml. null means the header must not be set." }
             }
           }
         }

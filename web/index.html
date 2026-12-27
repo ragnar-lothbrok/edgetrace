@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>edgetrace: test redirect rules</title>
-  <meta name="description" content="Paste a _redirects or vercel.json file, describe a request, and see which rule handles it and why.">
+  <meta name="description" content="Paste a _redirects, netlify.toml or vercel.json file, describe a request, and see which rule handles it and why.">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2 12h5V4h7M11 1l3 3-3 3' fill='none' stroke='%230b6e5f' stroke-width='2'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="style.css">
@@ -24,6 +24,8 @@
         <label><input type="radio" name="platform" value="vercel"> Vercel</label>
       </fieldset>
 
+      <label class="check" id="toml-row" hidden><input type="checkbox" id="toml"> These rules are a <code>netlify.toml</code> file</label>
+
       <label for="rules" id="rules-label">Rules</label>
       <textarea id="rules" rows="11" spellcheck="false" wrap="off"></textarea>
 
@@ -41,7 +43,19 @@
       <label for="files">Deployed files, one per line</label>
       <textarea id="files" rows="3" spellcheck="false" placeholder="/index.html" aria-describedby="files-help"></textarea>
       <p class="help" id="files-help">Optional. A file can win over a rule, so listing them makes the trace more exact.</p>
+      <details id="headersfile-row">
+        <summary>Headers file</summary>
+        <label for="headersfile"><code>_headers</code></label>
+        <textarea id="headersfile" rows="6" spellcheck="false" wrap="off" placeholder="/*&#10;  X-Frame-Options: DENY" aria-describedby="headersfile-help"></textarea>
+        <p class="help" id="headersfile-help">Optional. The trace then shows which response headers each step gets.</p>
+      </details>
       <label class="check" id="html-row" hidden><input type="checkbox" id="html-none"> Workers with <code>html_handling</code> set to <code>none</code></label>
+      <div class="share">
+        <button type="button" id="share">Copy a link to this trace</button>
+        <span id="share-status" role="status"></span>
+        <input id="share-link" readonly hidden aria-label="Link to this trace">
+        <p class="help">The link holds your rules and request in the part after the #, which browsers do not send to a server. Anyone you give the link to can read them.</p>
+      </div>
     </form>
     <section aria-label="Trace"><div id="verdict" role="status"></div><div id="output"></div></section>
   </main>

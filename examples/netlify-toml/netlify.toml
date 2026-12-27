@@ -1,0 +1,43 @@
+# The same rules as examples/netlify/_redirects, written as a netlify.toml file.
+[build]
+  publish = "public"
+
+[[redirects]]
+  from = "/"
+  to = "/anz"
+  status = 302
+  force = true
+  conditions = {Country = ["au", "nz"]}
+
+[[redirects]]
+  from = "/store"
+  to = "/products/:id"
+  query = {id = ":id"}
+
+[[redirects]]
+  from = "/blog/*"
+  to = "/journal/:splat"
+
+[[redirects]]
+  from = "/api/*"
+  to = "https://api.example.com/:splat"
+  status = 200
+  headers = {X-From = "Netlify"}
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Frame-Options = "DENY"
+
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = '''
+    public,
+    max-age=31536000,
+    immutable'''

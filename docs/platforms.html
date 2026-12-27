@@ -16,7 +16,7 @@
 <p>The behaviour was taken from each platform's docs and open source code in December 2026. Messages in the tool link to the page they are based on.</p>
 
 <h2 id="cloudflare">Cloudflare</h2>
-<p>File: <code>_redirects</code>, for Pages and for Workers static assets. Sources: <a href="https://developers.cloudflare.com/pages/configuration/redirects/">Redirects</a>, <a href="https://developers.cloudflare.com/pages/configuration/serving-pages/">Serving Pages</a>.</p>
+<p>Files: <code>_redirects</code> and <code>_headers</code>, for Pages and for Workers static assets. Sources: <a href="https://developers.cloudflare.com/pages/configuration/redirects/">Redirects</a>, <a href="https://developers.cloudflare.com/pages/configuration/serving-pages/">Serving Pages</a>.</p>
 <h3>Modelled</h3>
 <ul>
   <li>Status 200, 301, 302 (the default), 303, 307 and 308. One splat per source, and named placeholders.</li>
@@ -24,43 +24,56 @@
   <li>Redirects apply even when a file exists. A 200 rewrite is applied once, and only to a path on your own site.</li>
   <li>The request's query string is kept unless the destination has its own.</li>
   <li>With a file list: <code>.html</code> and <code>/index</code> stripping, the closest <code>404.html</code>, and the Pages fallback to <code>/index.html</code>.</li>
+  <li><code>_headers</code>: splats and placeholders in paths and values, rules with a host, <code>! Name</code> to remove a header, values joined with a comma when two rules set the same header, and the limits of 100 rules and 2,000 characters a line.</li>
   <li>Lines the parser ignores, each with a reason: conditions, a <code>!</code> suffix, an absolute source, other status codes, duplicates, and the limits of 2,000 static and 100 dynamic rules.</li>
 </ul>
 <h3>Not supported</h3>
 <ul>
   <li>The <code>force-trailing-slash</code> and <code>drop-trailing-slash</code> modes, and Workers <code>not_found_handling</code>.</li>
-  <li><code>_headers</code>, Functions, Worker code and Bulk Redirects.</li>
+  <li>Functions, Worker code and Bulk Redirects.</li>
+  <li>Default headers such as <code>Content-Type</code> and <code>ETag</code>. Only headers from your rules are shown.</li>
 </ul>
 <h3>Good to know</h3>
 <ul>
   <li><code>/ /index.html 200</code> is a valid rule and is never reported as a loop. Cloudflare's own parser ignores it while HTML handling is on, and edgetrace says so. See <a href="https://github.com/cloudflare/workers-sdk/issues/11824">workers-sdk issue 11824</a>. Use <code>--html-handling none</code> if your Worker has that setting.</li>
   <li><code>/about /about.html 301</code> loops when the file exists, because Cloudflare redirects <code>/about.html</code> back to <code>/about</code>.</li>
   <li>The docs give a line limit of 1,000 characters. The published parser allows 2,000. You get a warning above 1,000.</li>
+  <li><strong>Header rule order.</strong> Pages applies <code>_headers</code> rules in file order and keeps only the last block of a repeated path. The <a href="https://github.com/cloudflare/workers-sdk/blob/main/packages/workers-shared/utils/configuration/constructConfiguration.ts">published build code</a> for Workers static assets sorts the rules by path and joins repeated blocks. edgetrace follows Pages, which is what the docs describe, and warns when the two would differ.</li>
+  <li><strong>Headers on redirects.</strong> Pages adds <code>_headers</code> to redirect responses too. The Workers docs only promise them on static asset responses. edgetrace shows them with a note. A custom <code>Cache-Control</code> is dropped from a 404.</li>
+  <li>Header rules are matched against the URL that was asked for, not the path a 200 rewrite serves.</li>
 </ul>
 
 <h2 id="netlify">Netlify</h2>
-<p>File: <code>_redirects</code>. Sources: <a href="https://docs.netlify.com/manage/routing/redirects/overview/">Overview</a>, <a href="https://docs.netlify.com/manage/routing/redirects/redirect-options/">Redirect options</a>, <a href="https://docs.netlify.com/manage/routing/redirects/rewrites-proxies/">Rewrites and proxies</a>.</p>
+<p>Files: <code>_redirects</code> or <code>netlify.toml</code>, and <code>_headers</code>. Sources: <a href="https://docs.netlify.com/manage/routing/headers/">Custom headers</a>, <a href="https://docs.netlify.com/manage/routing/redirects/overview/">Overview</a>, <a href="https://docs.netlify.com/manage/routing/redirects/redirect-options/">Redirect options</a>, <a href="https://docs.netlify.com/manage/routing/redirects/rewrites-proxies/">Rewrites and proxies</a>.</p>
 <h3>Modelled</h3>
 <ul>
   <li>Status 301 (the default), 302, 200 and 404, and the <code>!</code> that forces a rule over an existing file.</li>
   <li>Paths match with or without a trailing slash. <code>/blog/*</code> also matches <code>/blog</code>.</li>
   <li>Query parameter rules such as <code>/store id=:id /blog/:id</code>, and domain-level rules with a scheme and host.</li>
   <li><code>Country</code>, <code>Language</code> and <code>Cookie</code> conditions, including the <code>nf_country</code> and <code>nf_lang</code> cookies.</li>
+  <li><code>netlify.toml</code>: <code>[[redirects]]</code> tables with <code>from</code>, <code>to</code>, <code>status</code>, <code>force</code>, <code>query</code> and <code>conditions</code>. They follow the same rules as lines in a <code>_redirects</code> file.</li>
+  <li><code>_headers</code> files and <code>[[headers]]</code> tables: wildcards anywhere in a segment, placeholders that fill a segment, and several values for one header. Paths match without regard to letter case or a trailing slash.</li>
   <li>The short form <code>/path/* 200</code>, proxying to another host, and rewrites to the same path, which Netlify ignores.</li>
 </ul>
 <h3>Not supported</h3>
 <ul>
-  <li><code>netlify.toml</code>, <code>Role</code> conditions and unknown conditions.</li>
+  <li><code>Role</code> conditions and unknown conditions.</li>
+  <li>A <code>_redirects</code> file and a <code>netlify.toml</code> together. Netlify reads the <code>_redirects</code> rules first. edgetrace reads one rules file at a time.</li>
+  <li>In <code>netlify.toml</code>: <code>signed</code> and the request <code>headers</code> of a proxy rule do not change matching and are left out, with a note. Deploy contexts and plugins are not read.</li>
   <li>A <code>*</code> or placeholder that fills only part of a segment, such as <code>/jobs/*.html</code>.</li>
   <li>Status codes the docs do not describe. The docs say 307 is not supported.</li>
-  <li>Pretty URLs, <code>_headers</code>, functions and edge functions.</li>
+  <li>Pretty URLs, functions and edge functions.</li>
 </ul>
 <h3>Where the docs and published code differ</h3>
 <ul>
   <li><strong>Extra query parameters.</strong> The docs say a rule with <code>id=:id</code> matches only when no other parameters are present. Netlify's local matcher also accepts extra ones. edgetrace follows the docs and says so in the trace.</li>
   <li><strong>Cookie names.</strong> The docs say letter case is ignored. The local matcher does not ignore it. edgetrace follows the docs and adds a note when it matters.</li>
   <li><strong>Wildcard redirects.</strong> A rule such as <code>/* /new/:splat 301</code> is skipped for a request that is already under <code>/new</code>, and later rules are not checked. The docs only say that looping rules are ignored. The details come from the local matcher.</li>
+  <li><strong>Wildcard redirects with a condition.</strong> Netlify's local matcher makes the loop check above before it looks at country, language or cookie conditions. edgetrace looks at the conditions first, so a rule such as <code>/* / 302 Country=au</code> is simply passed over for other visitors and later rules are still checked. Check such a rule on a deploy.</li>
   <li><strong>After a rewrite.</strong> The docs do not say whether other rules are checked for the new path. edgetrace stops there.</li>
+  <li><strong>Headers on redirects and proxies.</strong> The docs promise custom headers only on files Netlify serves, and say proxied content gets none. edgetrace shows none on a redirect either, and adds a note when a header rule matched.</li>
+  <li><strong>One header from two rules.</strong> The docs do not say which value wins when two matching rules set the same header. edgetrace shows the later one, as Netlify's published parser does, and adds a note.</li>
+  <li><strong>Reserved headers.</strong> Netlify sets headers such as <code>Location</code> and <code>Content-Length</code> itself, and the docs say a custom value is typically ignored. edgetrace leaves such a header out and warns about it.</li>
 </ul>
 
 <h2 id="vercel">Vercel</h2>

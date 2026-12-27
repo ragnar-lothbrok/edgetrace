@@ -50,7 +50,9 @@ test('the command line page lists every option and command', () => {
   const options = new Set(help.match(/--[a-z][a-z-]+/g));
   assert.ok(options.size >= 12);
   for (const option of options) assert.ok(page.includes(`<code>${option}</code>`), option);
-  for (const command of ['trace', 'test', 'check']) assert.ok(page.includes(`edgetrace ${command} `), command);
+  const commands = [...help.matchAll(/^ {2}edgetrace (\w+) /gm)].map((m) => m[1]!);
+  assert.deepEqual(commands, ['trace', 'test', 'check', 'list']);
+  for (const command of commands) assert.ok(page.includes(`edgetrace ${command} `), command);
 });
 
 test('the library page names every exported function and constant', () => {

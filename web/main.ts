@@ -1,5 +1,26 @@
-import { parseRules, trace, type Hop, type Platform, type RuleCheck, type TraceResult } from '../src/index.ts';
+import { parseHeaders, parseRules, trace, type Hop, type Platform, type RuleCheck, type TraceResult } from '../src/index.ts';
+import { decodeShare, encodeShare, SHARE_FIELDS } from './share.ts';
 import { parseCookies } from '../src/trace.ts';
+
+const TOML_SAMPLE = `[[redirects]]
+  from = "/"
+  to = "/anz"
+  status = 302
+  conditions = {Country = ["au", "nz"]}
+
+[[redirects]]
+  from = "/blog/*"
+  to = "/journal/:splat"
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Frame-Options = "DENY"`;
 
 const SAMPLES: Record<Platform, { rules: string; url: string; files: string; country: string }> = {
   cloudflare: {
@@ -43,6 +64,7 @@ const verdictBox = $('verdict');
 const field = (id: string) => $<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>(id);
 const lines = (id: string) => field(id).value.split('\n').map((l) => l.trim()).filter(Boolean);
 const platform = () => new FormData(form).get('platform') as Platform;
+const box = (id: string) => $<HTMLInputElement>(id);
 
 /** Build an element. Text always goes in as text, never as HTML. */
 function el(tag: string, className = '', ...children: (Node | string)[]): HTMLElement {
@@ -84,9 +106,11 @@ function hopCard(hop: Hop): HTMLElement {
 }
 
 function render(): void {
+  const toml = platform() === 'netlify' && box('toml').checked;
   const options = {
     files: lines('files').length ? lines('files') : undefined,
-    htmlHandling: platform() === 'cloudflare' && $<HTMLInputElement>('html-none').checked ? 'none' as const : 'auto' as const,
+    htmlHandling: platform() === 'cloudflare' && box('html-none').checked ? 'none' as const : 'auto' as const,
+    format: toml ? 'toml' as const : 'redirects' as const,
   };
   const headers: Record<string, string> = {};
   for (const line of lines('headers')) {
@@ -96,18 +120,20 @@ function render(): void {
   const parts: HTMLElement[] = [];
   try {
     const set = parseRules(field('rules').value, platform(), options);
+    const headerRules = platform() !== 'vercel' && field('headersfile').value.trim() ? parseHeaders(field('headersfile').value, platform()) : undefined;
+    const diagnostics = [...set.diagnostics, ...(headerRules?.diagnostics ?? [])];
     const result = trace(set, {
       url: field('url').value.trim() || '/', method: field('method').value, headers,
       cookies: parseCookies(field('cookies').value), country: field('country').value.trim() || undefined,
-    }, options);
+    }, { ...options, headerRules });
     const tone = ['loop', 'too-many-redirects', 'unsupported'].includes(result.outcome) ? 'bad' : result.warnings.length ? 'warn' : '';
     const verdict = el('div', `verdict ${tone}`, el('h2', '', TITLES[result.outcome]), el('p', '', result.summary));
     if (!tone || tone === 'warn') verdict.append(el('p', '', 'Final URL ', el('code', '', result.finalUrl), result.finalStatus ? `, status ${result.finalStatus}` : ''));
     for (const w of result.warnings) verdict.append(el('p', '', w));
     verdictBox.replaceChildren(verdict);
-    if (set.diagnostics.length) {
-      const n = set.diagnostics.length;
-      const box = el('details', 'about', el('summary', '', `${n} thing${n > 1 ? 's' : ''} to know about these rules`), el('ul', 'problems', ...set.diagnostics.map((d) => {
+    if (diagnostics.length) {
+      const n = diagnostics.length;
+      const box = el('details', 'about', el('summary', '', `${n} thing${n > 1 ? 's' : ''} to know about these rules`), el('ul', 'problems', ...diagnostics.map((d) => {
         const item = el('li', '', el('span', d.severity, d.severity[0]!.toUpperCase() + d.severity.slice(1)), ` ${d.where ? `${d.where}: ` : ''}${d.message} `);
         if (d.source) {
           const link = el('a', '', 'Source') as HTMLAnchorElement;
@@ -129,31 +155,92 @@ function render(): void {
 function load(name: Platform): void {
   const sample = SAMPLES[name];
   for (const id of ['rules', 'url', 'files', 'country'] as const) field(id).value = sample[id];
+  field('headersfile').value = '';
+  box('toml').checked = false;
 }
 
 const edited = new Map<Platform, Record<string, string>>();
-const KEPT = ['rules', 'url', 'files', 'country'];
+const KEPT = ['rules', 'url', 'files', 'country', 'headersfile'];
 let current = platform();
+let wasToml = false;
 form.addEventListener('submit', (e) => e.preventDefault());
 form.addEventListener('input', () => {
   const next = platform();
   if (next !== current) {
     // Keep what was typed for each platform while switching between them.
-    edited.set(current, Object.fromEntries(KEPT.map((id) => [id, field(id).value])));
+    edited.set(current, { ...Object.fromEntries(KEPT.map((id) => [id, field(id).value])), toml: String(box('toml').checked) });
     const saved = edited.get(next);
-    if (saved) for (const id of KEPT) field(id).value = saved[id]!;
-    else load(next);
+    if (saved) {
+      for (const id of KEPT) field(id).value = saved[id]!;
+      box('toml').checked = saved.toml === 'true';
+    } else load(next);
     current = next;
+  } else if (box('toml').checked !== wasToml) {
+    // Swap the sample when the file type changes, but never text that was edited.
+    const rules = field('rules');
+    if (box('toml').checked && rules.value === SAMPLES.netlify.rules) rules.value = TOML_SAMPLE;
+    else if (!box('toml').checked && rules.value === TOML_SAMPLE) rules.value = SAMPLES.netlify.rules;
   }
+  wasToml = box('toml').checked;
   syncPlatform();
   render();
 });
 
 function syncPlatform(): void {
   $('html-row').hidden = current !== 'cloudflare';
-  $('rules-label').textContent = current === 'vercel' ? 'vercel.json' : '_redirects';
+  $('toml-row').hidden = current !== 'netlify';
+  $('headersfile-row').hidden = current === 'vercel';
+  $('rules-label').textContent = current === 'vercel' ? 'vercel.json' : current === 'netlify' && box('toml').checked ? 'netlify.toml' : '_redirects';
 }
 
-load(current);
+/** Everything needed to show the same trace again. */
+function readState(): Record<string, string> {
+  const state: Record<string, string> = { platform: platform() };
+  for (const id of SHARE_FIELDS) {
+    const node = $<HTMLInputElement>(id);
+    state[id] = node.type === 'checkbox' ? (node.checked ? '1' : '') : node.value;
+  }
+  return state;
+}
+
+function writeState(state: Record<string, string>): void {
+  const radio = form.querySelector<HTMLInputElement>(`input[name="platform"][value="${state.platform}"]`);
+  if (radio) radio.checked = true;
+  current = platform();
+  for (const id of SHARE_FIELDS) {
+    const node = $<HTMLInputElement>(id);
+    if (node.type === 'checkbox') node.checked = state[id] === '1';
+    else node.value = state[id] ?? '';
+  }
+  wasToml = box('toml').checked;
+  $<HTMLDetailsElement>('headersfile-row').open = !!state.headersfile;
+}
+
+const shareStatus = $('share-status');
+$('share').addEventListener('click', () => {
+  const link = `${location.origin}${location.pathname}#s=${encodeShare(readState())}`;
+  const long = link.length > 2000 ? ` It is ${link.length} characters long, and some chat and mail tools cut long links.` : '';
+  const manual = $<HTMLInputElement>('share-link');
+  const fallback = () => {
+    manual.hidden = false;
+    manual.value = link;
+    manual.select();
+    shareStatus.textContent = `Copy the link from the box below.${long}`;
+  };
+  if (!navigator.clipboard) return fallback();
+  navigator.clipboard.writeText(link).then(() => {
+    manual.hidden = true;
+    shareStatus.textContent = `Link copied.${long}`;
+  }, fallback);
+});
+form.addEventListener('input', () => {
+  shareStatus.textContent = '';
+  $<HTMLInputElement>('share-link').hidden = true;
+});
+
+const shared = location.hash.startsWith('#s=') ? decodeShare(location.hash.slice(3)) : undefined;
+if (shared) writeState(shared);
+else load(current);
+if (location.hash.startsWith('#s=')) shareStatus.textContent = shared ? 'Opened from a shared link.' : 'The link could not be read, so the sample is shown.';
 syncPlatform();
 render();

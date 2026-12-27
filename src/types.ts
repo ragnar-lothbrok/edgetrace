@@ -61,10 +61,32 @@ export interface Rule {
   raw: string;
 }
 
+/** One block of a `_headers` file, or one `[[headers]]` table of netlify.toml. */
+export interface HeaderRule {
+  /** Short label shown to people: "_headers line 3", "headers[0]". */
+  where: string;
+  line?: number;
+  /** Path or URL pattern the headers are for. */
+  source: string;
+  /** Headers to add. Names are lower-case. */
+  set: { key: string; value: string }[];
+  /** Cloudflare "! Name": headers to take away. Names are lower-case. */
+  unset: string[];
+  raw: string;
+}
+
+export interface HeaderSet {
+  platform: Platform;
+  rules: HeaderRule[];
+  diagnostics: Diagnostic[];
+}
+
 export interface RuleSet {
   platform: Platform;
   rules: Rule[];
   diagnostics: Diagnostic[];
+  /** Header rules that came in the same file: `[[headers]]` in netlify.toml. */
+  headerRules?: HeaderRule[];
   /** Set when the whole file cannot be simulated. */
   unsupported?: string;
   cleanUrls?: boolean;
@@ -74,6 +96,8 @@ export interface RuleSet {
 export interface ParseOptions {
   /** Cloudflare Workers `html_handling`. Pages always behaves like "auto". */
   htmlHandling?: 'auto' | 'none';
+  /** Netlify only: "redirects" for a `_redirects` file (the default), "toml" for netlify.toml. */
+  format?: 'redirects' | 'toml';
 }
 
 export interface MockRequest {
@@ -94,6 +118,8 @@ export interface TraceOptions extends ParseOptions {
   maxRedirects?: number;
   /** Warn when a visitor goes through more redirects than this. */
   longChain?: number;
+  /** A parsed `_headers` file. See parseHeaders. */
+  headerRules?: HeaderSet;
 }
 
 export type CheckResult = 'matched' | 'near' | 'no-match' | 'later' | 'unsupported' | 'header';

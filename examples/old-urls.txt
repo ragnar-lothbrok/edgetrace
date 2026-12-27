@@ -1,0 +1,7 @@
+# Links that other sites still point at. One per line.
+/home
+/about-us
+/shop/cups/blue
+/docs/start
+/app/settings
+/contact

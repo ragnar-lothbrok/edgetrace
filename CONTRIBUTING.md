@@ -48,6 +48,10 @@ node --test test/netlify.test.ts
 | `test/cloudflare.test.ts`, `test/netlify.test.ts`, `test/vercel.test.ts` | Each platform, starting from the examples in its docs |
 | `test/trace.test.ts` | Loops, long chains, other hosts, test files and command line exit codes |
 | `test/readme.test.ts` | Runs the README examples as they are written |
+| `test/netlify-toml.test.ts` | `netlify.toml` redirects and headers, from the examples in the Netlify docs |
+| `test/headers.test.ts` | `_headers` files for Cloudflare and Netlify, from the examples in their docs |
+| `test/list.test.ts` | URL lists, sitemaps, starter tests, and the command line options around them |
+| `test/share.test.ts` | Links made by the web page |
 | `test/docs.test.ts` | Keeps the pages in `docs/` in step with the code |
 
 To try the web page or the docs, run `npm run build:web` and serve the `site` folder with any static file server.
@@ -56,7 +60,8 @@ To try the web page or the docs, run `npm run build:web` and serve the `site` fo
 
 - `src/cloudflare.ts`, `src/netlify.ts` and `src/vercel.ts` each parse one platform's file and decide one response.
 - `src/trace.ts` follows a request from response to response. `src/analyze.ts` finds rules that are never reached.
-- `src/testfile.ts` and `src/cli.ts` are the test runner and the command line.
+- `src/netlify-toml.ts` reads `netlify.toml`, and `src/headers.ts` reads `_headers` files and adds response headers to a trace.
+- `src/testfile.ts`, `src/list.ts` and `src/cli.ts` are the test runner, URL lists and the command line.
 - `web/` is the web page, and `docs/` is the docs site. Both use the same code from `src/`.
 
 The README has the full table.
@@ -73,7 +78,7 @@ The README has the full table.
 
 - TypeScript in strict mode, ES modules, relative imports with the `.ts` ending.
 - Only syntax that Node.js can strip: no enums, namespaces or parameter properties.
-- No new runtime dependencies without discussing it first. There is one today.
+- No new runtime dependencies without discussing it first. There are two today: a path pattern library and a TOML reader.
 - The core must run in a browser. Only `src/cli.ts` may use Node.js modules.
 - Text that users read is plain and short. It says what happened and what to do about it.
 

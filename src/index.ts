@@ -5,3 +5,5 @@ export {
   runTests, validateTestFile,
   type CaseReport, type Expectation, type TestCase, type TestFile, type TestReport,
 } from './testfile.ts';
+export { parseHeaders } from './headers.ts';
+export { parseUrlList, starterTests } from './list.ts';

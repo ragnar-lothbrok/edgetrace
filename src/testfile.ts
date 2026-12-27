@@ -16,8 +16,8 @@ export interface Expectation {
   target?: string;
   /** Number of redirects the visitor goes through. */
   redirects?: number;
-  /** Response headers set by vercel.json on the last response. */
-  headers?: Record<string, string>;
+  /** Response headers set by vercel.json, a _headers file or netlify.toml on the last response. */
+  headers?: Record<string, string | null>;
 }
 
 export interface TestCase extends MockRequest {
@@ -27,8 +27,10 @@ export interface TestCase extends MockRequest {
 
 export interface TestFile extends TraceOptions {
   platform: Platform;
-  /** Path of the rules file, relative to the test file. */
+  /** Path of the rules file, relative to the test file. A name that ends in .toml is read as netlify.toml. */
   rules: string;
+  /** Path of a `_headers` file, relative to the test file. Cloudflare and Netlify. */
+  headersFile?: string;
   tests: TestCase[];
 }
 
@@ -45,7 +47,7 @@ export interface TestReport {
   cases: CaseReport[];
 }
 
-export const FILE_KEYS = ['$schema', 'platform', 'rules', 'files', 'hosts', 'htmlHandling', 'maxRedirects', 'longChain', 'tests'];
+export const FILE_KEYS = ['$schema', 'platform', 'rules', 'headersFile', 'files', 'hosts', 'htmlHandling', 'maxRedirects', 'longChain', 'tests'];
 export const CASE_KEYS = ['name', 'url', 'method', 'headers', 'cookies', 'country', 'expect'];
 export const EXPECT_KEYS = ['outcome', 'status', 'location', 'rule', 'finalUrl', 'finalStatus', 'target', 'redirects', 'headers'];
 
@@ -64,6 +66,7 @@ export function validateTestFile(data: unknown): TestFile {
   known(file, FILE_KEYS, 'the file');
   if (typeof file.platform !== 'string') fail('"platform" is missing.');
   if (typeof file.rules !== 'string') fail('"rules" is missing.');
+  if (file.headersFile !== undefined && typeof file.headersFile !== 'string') fail('"headersFile" must be a path.');
   if (!Array.isArray(file.tests) || !file.tests.length) return fail('"tests" must be a non-empty list.');
   file.tests.forEach((t: unknown, i) => {
     const test = object(t, `tests[${i}]`);
@@ -101,7 +104,8 @@ function compare(result: TraceResult, expect: Expectation): string[] {
   test('finalStatus', expect.finalStatus, result.finalStatus);
   test('target', expect.target, last?.target);
   test('redirects', expect.redirects, result.redirects);
-  for (const [key, want] of Object.entries(expect.headers ?? {})) test(`header ${key}`, want, last?.headers[key.toLowerCase()]);
+  // null says the header must not be set.
+  for (const [key, want] of Object.entries(expect.headers ?? {})) test(`header ${key}`, want, last?.headers[key.toLowerCase()] ?? null);
   // An unsupported trace proves nothing, so it only passes when asked for.
   if (result.outcome === 'unsupported' && expect.outcome !== 'unsupported') failures.push(result.summary);
   return failures;

@@ -1,0 +1,10 @@
+# Every page
+/*
+  X-Frame-Options: DENY
+  Cache-Control: public, max-age=0, must-revalidate
+
+# The app shell must never be cached. Take the value above away, then set a new one.
+/app/*
+  ! Cache-Control
+  Cache-Control: no-store
+  X-App-Section: :splat

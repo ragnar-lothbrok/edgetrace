@@ -17,7 +17,7 @@ export function parseNetlify(text: string): RuleSet {
     if (!raw || raw.startsWith('#')) continue;
     const line = index + 1;
     const where = `line ${line}`;
-    const report = (severity: Diagnostic['severity'], code: string, message: string, source: string = DOCS.nlOptions) =>
+    const report: Report = (severity, code, message, source = DOCS.nlOptions) =>
       diagnostics.push({ severity, code, message, where, source });
 
     let tokens = raw.split(/\s+/);
@@ -61,8 +61,6 @@ export function parseNetlify(text: string): RuleSet {
     const status = Number(statusMatch[1]);
     const force = statusMatch[2] === '!';
 
-    let unsupported: string | undefined;
-    const conditions: Condition[] = [];
     const params: Record<string, string> = {};
     let bad = false;
     for (const token of query) {
@@ -75,59 +73,85 @@ export function parseNetlify(text: string): RuleSet {
       params[token.slice(0, eq)] = token.slice(eq + 1);
     }
     if (bad) continue;
-    if (query.length) conditions.push({ type: 'query-exact', params });
-
-    for (const token of conditionTokens) {
+    const conditions = conditionTokens.map((token): RawCondition => {
       const eq = token.indexOf('=');
-      const name = (eq === -1 ? token : token.slice(0, eq)).toLowerCase();
-      const values = eq === -1 ? [] : token.slice(eq + 1).split(',').filter(Boolean);
-      if (name === 'country' && values.length) conditions.push({ type: 'country', values });
-      else if (name === 'language' && values.length) conditions.push({ type: 'language', values });
-      else if (name === 'cookie' && values.length) conditions.push({ type: 'cookie-any', names: values });
-      else if (name === 'role') unsupported = 'Role conditions need a signed token (JWT), which edgetrace does not read.';
-      else if (name === 'sign' || name === 'signed') report('info', 'signed', 'Signing does not change matching and is not simulated.', DOCS.nlRewrites);
-      else unsupported = `edgetrace does not know the condition "${token}".`;
-    }
-
-    let source = from;
-    let sourceOrigin: Rule['sourceOrigin'];
-    if (isAbsolute(from)) {
-      const [, scheme = '', host = '', path = ''] = /^(https?):\/\/([^/]+)(.*)$/i.exec(from) ?? [];
-      sourceOrigin = { scheme: scheme.toLowerCase(), host: host.toLowerCase() };
-      source = path || '/';
-    } else if (!from.startsWith('/')) {
-      report('error', 'bad-source', 'Ignored: the source must start with "/", "http://" or "https://".');
-      continue;
-    }
-    if (source.startsWith('/.netlify')) {
-      report('error', 'reserved-path', 'Ignored: sources under "/.netlify" are reserved.', DOCS.nlParser);
-      continue;
-    }
-    // eslint-disable-next-line no-control-regex
-    if (/[^\x00-\x7f]/.test(source)) {
-      report('warning', 'not-encoded', 'Special characters in paths must be URL-encoded.', DOCS.nlOverview);
-    }
-
-    const star = source.indexOf('*');
-    if (star !== -1 && (star !== source.length - 1 || source[star - 1] !== '/')) {
-      unsupported = 'Netlify only documents "*" as the whole last segment, such as "/jobs/*".';
-    } else if (source.split('/').some((s) => s.slice(1).includes(':') || /^:\w*\W/.test(s))) {
-      unsupported = 'Netlify only documents placeholders that fill a whole segment, such as "/:name/".';
-    }
-    if (status === 307) unsupported = 'The Netlify docs say 307 is not supported. Use 302.';
-    else if (!DOCUMENTED_STATUS.has(status)) unsupported ??= `The Netlify docs do not describe rules with status ${status}.`;
-    if (unsupported) report('warning', 'not-supported', `Not supported: ${unsupported}`);
-
-    if (status >= 300 && status < 400 && !conditions.length && samePath(source, to)) {
-      report('warning', 'slash-loop', 'Redirects to itself. Netlify treats a path with and without a trailing slash as the same, so this loops.');
-    }
-    rules.push({
-      where, line, kind: status >= 300 && status < 400 ? 'redirect' : 'rewrite', source, sourceOrigin,
-      destination: to, status, force, conditions, unsupported, raw,
+      return { name: eq === -1 ? token : token.slice(0, eq), values: eq === -1 ? [] : token.slice(eq + 1).split(',').filter(Boolean), text: token };
     });
+    const rule = buildRule({ where, line, raw, from, to, status, force, params: query.length ? params : undefined, conditions }, report);
+    if (rule) rules.push(rule);
   }
   return { platform: 'netlify', rules, diagnostics };
 }
+
+export interface RawCondition { name: string; values: string[]; text: string }
+export interface RawRule {
+  where: string;
+  line?: number;
+  raw: string;
+  from: string;
+  to: string;
+  status: number;
+  force: boolean;
+  params?: Record<string, string>;
+  conditions: RawCondition[];
+}
+export type Report = (severity: Diagnostic['severity'], code: string, message: string, source?: string) => void;
+
+/** Checks shared by `_redirects` lines and `[[redirects]]` tables. Returns nothing when Netlify ignores the rule. */
+export function buildRule(r: RawRule, report: Report): Rule | undefined {
+  const { from, to, status, force } = r;
+  let unsupported: string | undefined;
+  const conditions: Condition[] = [];
+  if (r.params) conditions.push({ type: 'query-exact', params: r.params });
+
+  for (const { name: rawName, values, text } of r.conditions) {
+    const name = rawName.toLowerCase();
+    if (name === 'country' && values.length) conditions.push({ type: 'country', values });
+    else if (name === 'language' && values.length) conditions.push({ type: 'language', values });
+    else if (name === 'cookie' && values.length) conditions.push({ type: 'cookie-any', names: values });
+    else if (name === 'role') unsupported = 'Role conditions need a signed token (JWT), which edgetrace does not read.';
+    else if (name === 'sign' || name === 'signed') report('info', 'signed', 'Signing does not change matching and is not simulated.', DOCS.nlRewrites);
+    else unsupported = `edgetrace does not know the condition "${text}".`;
+  }
+
+  let source = from;
+  let sourceOrigin: Rule['sourceOrigin'];
+  if (isAbsolute(from)) {
+    const [, scheme = '', host = '', path = ''] = /^(https?):\/\/([^/]+)(.*)$/i.exec(from) ?? [];
+    sourceOrigin = { scheme: scheme.toLowerCase(), host: host.toLowerCase() };
+    source = path || '/';
+  } else if (!from.startsWith('/')) {
+    report('error', 'bad-source', 'Ignored: the source must start with "/", "http://" or "https://".');
+    return undefined;
+  }
+  if (source.startsWith('/.netlify')) {
+    report('error', 'reserved-path', 'Ignored: sources under "/.netlify" are reserved.', DOCS.nlParser);
+    return undefined;
+  }
+  // eslint-disable-next-line no-control-regex
+  if (/[^\x00-\x7f]/.test(source)) {
+    report('warning', 'not-encoded', 'Special characters in paths must be URL-encoded.', DOCS.nlOverview);
+  }
+
+  const star = source.indexOf('*');
+  if (star !== -1 && (star !== source.length - 1 || source[star - 1] !== '/')) {
+    unsupported = 'Netlify only documents "*" as the whole last segment, such as "/jobs/*".';
+  } else if (source.split('/').some((s) => s.slice(1).includes(':') || /^:\w*\W/.test(s))) {
+    unsupported = 'Netlify only documents placeholders that fill a whole segment, such as "/:name/".';
+  }
+  if (status === 307) unsupported = 'The Netlify docs say 307 is not supported. Use 302.';
+  else if (!DOCUMENTED_STATUS.has(status)) unsupported ??= `The Netlify docs do not describe rules with status ${status}.`;
+  if (unsupported) report('warning', 'not-supported', `Not supported: ${unsupported}`);
+
+  if (status >= 300 && status < 400 && !conditions.length && samePath(source, to)) {
+    report('warning', 'slash-loop', 'Redirects to itself. Netlify treats a path with and without a trailing slash as the same, so this loops.');
+  }
+  return {
+    where: r.where, line: r.line, kind: status >= 300 && status < 400 ? 'redirect' : 'rewrite', source, sourceOrigin,
+    destination: to, status, force, conditions, unsupported, raw: r.raw,
+  };
+}
+
 
 const trim = (path: string): string => (path.length > 1 ? path.replace(/\/+$/, '') || '/' : path);
 const samePath = (a: string, b: string): boolean => trim(a) === trim(b);
