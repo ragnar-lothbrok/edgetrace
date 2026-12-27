@@ -1,4 +1,5 @@
 import type { MockRequest, Outcome, Platform, RuleSet, TraceOptions, TraceResult } from './types.ts';
+import { OUTCOMES } from './types.ts';
 import { trace } from './trace.ts';
 
 export interface Expectation {
@@ -44,9 +45,9 @@ export interface TestReport {
   cases: CaseReport[];
 }
 
-const FILE_KEYS = ['$schema', 'platform', 'rules', 'files', 'hosts', 'htmlHandling', 'maxRedirects', 'longChain', 'tests'];
-const CASE_KEYS = ['name', 'url', 'method', 'headers', 'cookies', 'country', 'expect'];
-const EXPECT_KEYS = ['outcome', 'status', 'location', 'rule', 'finalUrl', 'finalStatus', 'target', 'redirects', 'headers'];
+export const FILE_KEYS = ['$schema', 'platform', 'rules', 'files', 'hosts', 'htmlHandling', 'maxRedirects', 'longChain', 'tests'];
+export const CASE_KEYS = ['name', 'url', 'method', 'headers', 'cookies', 'country', 'expect'];
+export const EXPECT_KEYS = ['outcome', 'status', 'location', 'rule', 'finalUrl', 'finalStatus', 'target', 'redirects', 'headers'];
 
 /** Check the shape of a test file, so that a typo fails instead of passing quietly. */
 export function validateTestFile(data: unknown): TestFile {
@@ -71,6 +72,9 @@ export function validateTestFile(data: unknown): TestFile {
     const expect = object(test.expect, `tests[${i}].expect`);
     known(expect, EXPECT_KEYS, `tests[${i}].expect`);
     if (!Object.keys(expect).length) fail(`tests[${i}].expect is empty, so it would always pass.`);
+    if (expect.outcome !== undefined && !OUTCOMES.includes(expect.outcome as Outcome)) {
+      fail(`tests[${i}].expect.outcome is "${String(expect.outcome)}". Use ${OUTCOMES.join(', ')}.`);
+    }
   });
   return file as unknown as TestFile;
 }

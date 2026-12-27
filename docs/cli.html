@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>edgetrace command line</title>
+  <meta name="description" content="Commands, options and exit codes of the edgetrace command line.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <nav class="top" aria-label="Docs"><div><strong>edgetrace</strong><a href="index.html">Overview</a><a href="cli.html" aria-current="page">Command line</a><a href="test-file.html">Test file</a><a href="platforms.html">Platforms</a><a href="api.html">Library</a><a href="../">Open the tool</a><a href="https://github.com/ragnar-lothbrok/edgetrace">Source</a></div></nav>
+  <main>
+<h1>Command line</h1>
+<p class="lead">Three commands: <code>trace</code> follows one request, <code>check</code> looks for mistakes in a rules file, and <code>test</code> runs a file of expected outcomes.</p>
+
+<h2>Run it</h2>
+<p>You need Node.js 20.12 or later. edgetrace is not on npm. Run it straight from GitHub:</p>
+<pre><code>npx github:ragnar-lothbrok/edgetrace --help</code></pre>
+<p>Or add it to a project, pinned to a release, and call it as <code>npx edgetrace</code>:</p>
+<pre><code>npm install --save-dev github:ragnar-lothbrok/edgetrace#v0.1.0</code></pre>
+<p>The examples below write <code>edgetrace</code> for either form.</p>
+
+<h2>trace</h2>
+<pre><code>edgetrace trace &lt;rules file&gt; &lt;url&gt; --platform &lt;name&gt; [options]</code></pre>
+<p>Follows one request and prints each response on the way. The URL can be a path such as <code>/blog/faq?x=1</code> or a full URL. A path is traced on <code>https://example.com</code>.</p>
+<pre><code>edgetrace trace vercel.json /dashboard -p vercel --cookie session=abc --country GB -H &quot;Accept-Language: en-GB&quot;</code></pre>
+<pre><code>1. GET https://example.com/dashboard
+   ✓ redirects[1]: /:path((?!uk/).*) → /uk/:path 307
+       First rule whose source and conditions match.
+   - headers[0]: /(.*) (headers)
+       Would also match, but redirects[1] comes first.
+   ~ rewrites[0]: /dashboard → /login
+       The path matches, but a condition does not. &quot;missing&quot; rules it out: the request has a matching cookie &quot;session&quot;.
+   · 2 other rules do not match (--all shows them)
+   =&gt; redirect 307 /uk/dashboard (redirects[1])
+
+2. GET https://example.com/uk/dashboard
+   + headers[0]: /(.*) (headers)
+       Matches and adds response headers. Checking goes on.
+   · 4 other rules do not match (--all shows them)
+   =&gt; pass-through /uk/dashboard
+   header x-frame-options: DENY
+   note: No redirect or rewrite matched, so files or functions answer. List the deployed files to see which one.
+
+Outcome: redirect. 1 redirect, then no rule matches, so the site answers.
+Final URL: https://example.com/uk/dashboard
+Final status: not known from the rules alone</code></pre>
+<p>That run used the <code>vercel.json</code> in the repository's <code>examples/vercel</code> folder.</p>
+<h3>Marks in the output</h3>
+<div class="table"><table><thead><tr><th>Mark</th><th>Meaning</th></tr></thead><tbody><tr><td><code>✓</code></td><td>This rule decided the response.</td></tr><tr><td><code>~</code></td><td>Near miss. The reason says what was missing.</td></tr><tr><td><code>-</code></td><td>Would match, but an earlier rule or a file came first.</td></tr><tr><td><code>+</code></td><td>Adds response headers and lets checking go on (Vercel <code>headers</code>).</td></tr><tr><td><code>?</code></td><td>The rule may apply, but edgetrace cannot model it.</td></tr><tr><td><code>·</code></td><td>Does not match. Hidden unless you pass <code>--all</code>.</td></tr></tbody></table></div>
+
+<h2>check</h2>
+<pre><code>edgetrace check &lt;rules file&gt; --platform &lt;name&gt; [--strict] [--json]</code></pre>
+<p>Reads the rules file and reports problems without tracing a request: lines the platform ignores, rules that are never reached, rules that loop on their own, and limits.</p>
+<pre><code>$ edgetrace check _redirects -p netlify
+warning: line 1: Redirects to itself. Netlify treats a path with and without a trailing slash as the same, so this loops.
+  https://docs.netlify.com/manage/routing/redirects/redirect-options/</code></pre>
+
+<h2>test</h2>
+<pre><code>edgetrace test &lt;test file&gt; [--strict] [--json]</code></pre>
+<p>Runs every request in a <a href="test-file.html">test file</a> and compares the result with what you expect. A failing test prints its full trace.</p>
+
+<h2>Options</h2>
+<div class="table"><table><thead><tr><th>Option</th><th>Commands</th><th>Meaning</th></tr></thead><tbody><tr><td><code>-p</code>, <code>--platform</code></td><td>trace, check</td><td><code>cloudflare</code>, <code>netlify</code> or <code>vercel</code>. Required. A test file names its own platform.</td></tr><tr><td><code>-X</code>, <code>--method</code></td><td>trace</td><td>Request method. Default <code>GET</code>.</td></tr><tr><td><code>-H</code>, <code>--header</code></td><td>trace</td><td>A request header as <code>"Name: value"</code>. Can be repeated.</td></tr><tr><td><code>-b</code>, <code>--cookie</code></td><td>trace</td><td>A cookie as <code>name=value</code>. Can be repeated.</td></tr><tr><td><code>--country</code></td><td>trace</td><td>The visitor's two-letter country code, such as <code>IN</code>.</td></tr><tr><td><code>--dir</code></td><td>trace</td><td>The folder that gets deployed. Its files are used in the trace, since a file can win over a rule.</td></tr><tr><td><code>--file</code></td><td>trace</td><td>One deployed file, such as <code>/index.html</code>. Can be repeated.</td></tr><tr><td><code>--host</code></td><td>trace</td><td>Another host served by the same rules. A redirect to it is followed instead of ending the trace. Can be repeated.</td></tr><tr><td><code>--html-handling</code></td><td>trace, check</td><td>Cloudflare Workers <code>html_handling</code>: <code>auto</code> (default) or <code>none</code>.</td></tr><tr><td><code>--all</code></td><td>trace, test</td><td>Also list the rules that do not match.</td></tr><tr><td><code>--json</code></td><td>all</td><td>Print JSON instead of text.</td></tr><tr><td><code>--strict</code></td><td>check, test</td><td>Fail on warnings about the rules file too.</td></tr><tr><td><code>-h</code>, <code>--help</code></td><td></td><td>Print the usage text.</td></tr></tbody></table></div>
+<p>There is no config file and edgetrace reads no environment variables. Everything is a flag or a field in the test file.</p>
+
+<h2>Exit codes</h2>
+<div class="table"><table><thead><tr><th>Code</th><th>trace</th><th>test</th><th>check</th></tr></thead><tbody><tr><td>0</td><td>The request was traced</td><td>All tests passed</td><td>No errors in the rules file</td></tr><tr><td>1</td><td>A loop, too many redirects, or an unsupported rule</td><td>A test failed, or the rules file has an error</td><td>The rules file has an error</td></tr><tr><td>2</td><td>Wrong usage</td><td>Wrong usage</td><td>Wrong usage</td></tr></tbody></table></div>
+<p>With <code>--strict</code>, warnings about the rules file also give 1 in <code>test</code> and <code>check</code>. Wrong usage covers an unknown option, a missing platform, a file that cannot be read, and a test file with a typo in a field name.</p>
+
+<h2>JSON output</h2>
+<p><code>trace --json</code> prints the trace result described under <a href="api.html#result">Library</a>, plus a <code>diagnostics</code> list for the rules file. Shortened:</p>
+<pre><code>{
+  &quot;platform&quot;: &quot;netlify&quot;,
+  &quot;outcome&quot;: &quot;redirect&quot;,
+  &quot;external&quot;: false,
+  &quot;finalUrl&quot;: &quot;https://example.com/journal/x&quot;,
+  &quot;finalStatus&quot;: 200,
+  &quot;redirects&quot;: 1,
+  &quot;summary&quot;: &quot;1 redirect, then line 12 serves /index.html.&quot;,
+  &quot;hops&quot;: [
+    {
+      &quot;method&quot;: &quot;GET&quot;,
+      &quot;url&quot;: &quot;https://example.com/blog/x&quot;,
+      &quot;checks&quot;: [
+        { &quot;where&quot;: &quot;line 3&quot;, &quot;raw&quot;: &quot;/  /anz  302!  Country=au,nz&quot;, &quot;result&quot;: &quot;no-match&quot;, &quot;reason&quot;: &quot;Path does not match.&quot; }
+      ],
+      &quot;action&quot;: &quot;redirect&quot;,
+      &quot;rule&quot;: &quot;line 8&quot;,
+      &quot;status&quot;: 301,
+      &quot;location&quot;: &quot;/journal/x&quot;,
+      &quot;external&quot;: false,
+      &quot;headers&quot;: {},
+      &quot;notes&quot;: []
+    }
+  ],
+  &quot;warnings&quot;: [],
+  &quot;diagnostics&quot;: []
+}</code></pre>
+<p><code>check --json</code> prints the diagnostics list alone. <code>test --json</code> prints <code>passed</code>, <code>failed</code>, one entry per case with its trace, and the diagnostics.</p>
+  </main>
+  <footer>edgetrace is MIT licensed and is not affiliated with Cloudflare, Netlify or Vercel.</footer>
+</body>
+</html>

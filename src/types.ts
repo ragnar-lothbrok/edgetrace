@@ -122,13 +122,8 @@ export interface Hop {
   notes: string[];
 }
 
-export type Outcome =
-  | 'pass-through'
-  | 'rewrite'
-  | 'redirect'
-  | 'loop'
-  | 'too-many-redirects'
-  | 'unsupported';
+export const OUTCOMES = ['pass-through', 'rewrite', 'redirect', 'loop', 'too-many-redirects', 'unsupported'] as const;
+export type Outcome = (typeof OUTCOMES)[number];
 
 export interface TraceResult {
   platform: Platform;

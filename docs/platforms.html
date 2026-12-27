@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>edgetrace platform notes</title>
+  <meta name="description" content="What edgetrace models for Cloudflare, Netlify and Vercel, what it does not, and where the public docs leave a question open.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <nav class="top" aria-label="Docs"><div><strong>edgetrace</strong><a href="index.html">Overview</a><a href="cli.html">Command line</a><a href="test-file.html">Test file</a><a href="platforms.html" aria-current="page">Platforms</a><a href="api.html">Library</a><a href="../">Open the tool</a><a href="https://github.com/ragnar-lothbrok/edgetrace">Source</a></div></nav>
+  <main>
+<h1>Platforms</h1>
+<p class="lead">What is modelled for each platform, what is not, and the places where the public docs are silent or disagree with published code.</p>
+<p>The behaviour was taken from each platform's docs and open source code in December 2026. Messages in the tool link to the page they are based on.</p>
+
+<h2 id="cloudflare">Cloudflare</h2>
+<p>File: <code>_redirects</code>, for Pages and for Workers static assets. Sources: <a href="https://developers.cloudflare.com/pages/configuration/redirects/">Redirects</a>, <a href="https://developers.cloudflare.com/pages/configuration/serving-pages/">Serving Pages</a>.</p>
+<h3>Modelled</h3>
+<ul>
+  <li>Status 200, 301, 302 (the default), 303, 307 and 308. One splat per source, and named placeholders.</li>
+  <li>A source matches the path exactly. <code>/blog/*</code> does not match <code>/blog</code>, and a trailing slash matters.</li>
+  <li>Redirects apply even when a file exists. A 200 rewrite is applied once, and only to a path on your own site.</li>
+  <li>The request's query string is kept unless the destination has its own.</li>
+  <li>With a file list: <code>.html</code> and <code>/index</code> stripping, the closest <code>404.html</code>, and the Pages fallback to <code>/index.html</code>.</li>
+  <li>Lines the parser ignores, each with a reason: conditions, a <code>!</code> suffix, an absolute source, other status codes, duplicates, and the limits of 2,000 static and 100 dynamic rules.</li>
+</ul>
+<h3>Not supported</h3>
+<ul>
+  <li>The <code>force-trailing-slash</code> and <code>drop-trailing-slash</code> modes, and Workers <code>not_found_handling</code>.</li>
+  <li><code>_headers</code>, Functions, Worker code and Bulk Redirects.</li>
+</ul>
+<h3>Good to know</h3>
+<ul>
+  <li><code>/ /index.html 200</code> is a valid rule and is never reported as a loop. Cloudflare's own parser ignores it while HTML handling is on, and edgetrace says so. See <a href="https://github.com/cloudflare/workers-sdk/issues/11824">workers-sdk issue 11824</a>. Use <code>--html-handling none</code> if your Worker has that setting.</li>
+  <li><code>/about /about.html 301</code> loops when the file exists, because Cloudflare redirects <code>/about.html</code> back to <code>/about</code>.</li>
+  <li>The docs give a line limit of 1,000 characters. The published parser allows 2,000. You get a warning above 1,000.</li>
+</ul>
+
+<h2 id="netlify">Netlify</h2>
+<p>File: <code>_redirects</code>. Sources: <a href="https://docs.netlify.com/manage/routing/redirects/overview/">Overview</a>, <a href="https://docs.netlify.com/manage/routing/redirects/redirect-options/">Redirect options</a>, <a href="https://docs.netlify.com/manage/routing/redirects/rewrites-proxies/">Rewrites and proxies</a>.</p>
+<h3>Modelled</h3>
+<ul>
+  <li>Status 301 (the default), 302, 200 and 404, and the <code>!</code> that forces a rule over an existing file.</li>
+  <li>Paths match with or without a trailing slash. <code>/blog/*</code> also matches <code>/blog</code>.</li>
+  <li>Query parameter rules such as <code>/store id=:id /blog/:id</code>, and domain-level rules with a scheme and host.</li>
+  <li><code>Country</code>, <code>Language</code> and <code>Cookie</code> conditions, including the <code>nf_country</code> and <code>nf_lang</code> cookies.</li>
+  <li>The short form <code>/path/* 200</code>, proxying to another host, and rewrites to the same path, which Netlify ignores.</li>
+</ul>
+<h3>Not supported</h3>
+<ul>
+  <li><code>netlify.toml</code>, <code>Role</code> conditions and unknown conditions.</li>
+  <li>A <code>*</code> or placeholder that fills only part of a segment, such as <code>/jobs/*.html</code>.</li>
+  <li>Status codes the docs do not describe. The docs say 307 is not supported.</li>
+  <li>Pretty URLs, <code>_headers</code>, functions and edge functions.</li>
+</ul>
+<h3>Where the docs and published code differ</h3>
+<ul>
+  <li><strong>Extra query parameters.</strong> The docs say a rule with <code>id=:id</code> matches only when no other parameters are present. Netlify's local matcher also accepts extra ones. edgetrace follows the docs and says so in the trace.</li>
+  <li><strong>Cookie names.</strong> The docs say letter case is ignored. The local matcher does not ignore it. edgetrace follows the docs and adds a note when it matters.</li>
+  <li><strong>Wildcard redirects.</strong> A rule such as <code>/* /new/:splat 301</code> is skipped for a request that is already under <code>/new</code>, and later rules are not checked. The docs only say that looping rules are ignored. The details come from the local matcher.</li>
+  <li><strong>After a rewrite.</strong> The docs do not say whether other rules are checked for the new path. edgetrace stops there.</li>
+</ul>
+
+<h2 id="vercel">Vercel</h2>
+<p>File: <code>vercel.json</code>. Sources: <a href="https://vercel.com/docs/project-configuration/vercel-json">vercel.json</a>, <a href="https://vercel.com/docs/routing/redirects/configuration-redirects">Configuration redirects</a>.</p>
+<h3>Modelled</h3>
+<ul>
+  <li><code>redirects</code> with <code>permanent</code> (308 or 307) or <code>statusCode</code>, <code>rewrites</code>, and <code>headers</code>.</li>
+  <li>Path patterns: <code>:name</code>, <code>:name*</code>, and regex such as <code>/:path((?!uk/).*)</code>. Matching is case-sensitive.</li>
+  <li><code>has</code> and <code>missing</code> on header, cookie, host and query, with text patterns, named captures and value objects such as <code>pre</code>, <code>suf</code>, <code>inc</code> and <code>gte</code>.</li>
+  <li>The order: <code>cleanUrls</code> and <code>trailingSlash</code> redirects, then redirects, headers, files, and rewrites last.</li>
+  <li>Query strings are passed on and merged with the destination's own. Rewrites hand named parameters to the destination as query parameters.</li>
+  <li>The reserved <code>/.well-known</code> path and the limit of 2,048 redirects.</li>
+</ul>
+<h3>Not supported</h3>
+<ul>
+  <li><code>routes</code> and <code>builds</code>. A file that has them cannot be traced at all.</li>
+  <li>Rules with other fields such as <code>env</code> or <code>transforms</code>, and destinations that are objects.</li>
+  <li><code>bulkRedirectsPath</code> and <code>proxy</code> give a warning and are left out.</li>
+  <li>Functions, middleware and framework routes.</li>
+</ul>
+<h3>Good to know</h3>
+<ul>
+  <li>edgetrace needs a <code>has</code> pattern to match the whole value. The docs do not say so, and you get a note when only part of a value matches.</li>
+  <li>The docs do not say whether other rewrites are checked after a rewrite. edgetrace stops there.</li>
+  <li>Patterns are compiled with <code>path-to-regexp</code> 6.1.0, the version Vercel's own code uses. Some patterns can make it slow, so do not run edgetrace on rules from people you do not trust.</li>
+</ul>
+
+<h2>On every platform</h2>
+<ul>
+  <li>A rule is reported as never used only when edgetrace can prove it, so some hidden rules are missed.</li>
+  <li>A redirect to a host you did not list ends the trace, with the outcome <code>redirect</code> and no final status.</li>
+  <li>Without a file list, the trace says which assumptions it made about files.</li>
+</ul>
+  </main>
+  <footer>edgetrace is MIT licensed and is not affiliated with Cloudflare, Netlify or Vercel.</footer>
+</body>
+</html>

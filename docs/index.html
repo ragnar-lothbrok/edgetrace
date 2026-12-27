@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>edgetrace docs: test redirect rules before you deploy</title>
+  <meta name="description" content="What edgetrace does, who it is for and how its parts fit together.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <nav class="top" aria-label="Docs"><div><strong>edgetrace</strong><a href="index.html" aria-current="page">Overview</a><a href="cli.html">Command line</a><a href="test-file.html">Test file</a><a href="platforms.html">Platforms</a><a href="api.html">Library</a><a href="../">Open the tool</a><a href="https://github.com/ragnar-lothbrok/edgetrace">Source</a></div></nav>
+  <main>
+<h1>See which redirect rule handles a request, and why</h1>
+<p class="lead">edgetrace reads a Cloudflare or Netlify <code>_redirects</code> file or a <code>vercel.json</code>, follows a made-up request through it one response at a time, and explains every rule on the way. It runs on your machine or in your browser and never contacts a platform.</p>
+
+<h2>Who it is for</h2>
+<ul>
+  <li>People who maintain redirects for a static site, docs site or single-page app.</li>
+  <li>Teams moving a site between platforms, or between URL layouts, who must keep old links working.</li>
+  <li>Anyone who wants a pull request to fail when it breaks a redirect.</li>
+</ul>
+
+<h2>What you get</h2>
+<ul>
+  <li><strong>A hop by hop trace.</strong> For each response: the rule that matched, the status, and where the visitor goes next.</li>
+  <li><strong>Reasons for the misses.</strong> A rule that nearly matched says why not: a trailing slash, letter case, a missing cookie, an existing file, an earlier rule.</li>
+  <li><strong>Checks on the rules file.</strong> Lines the platform ignores, rules that can never be reached, redirect loops and long chains.</li>
+  <li><strong>Tests for CI.</strong> A JSON file of requests and expected outcomes, with a non-zero exit code when one fails.</li>
+  <li><strong>Honest gaps.</strong> When a rule uses something edgetrace does not model, the result is "unsupported". It does not guess.</li>
+</ul>
+
+<h2>A quick look</h2>
+<p>With these two Netlify rules:</p>
+<pre><code>/blog/*     /journal/:splat   301
+/blog/faq   /help             301</code></pre>
+<p>a trace of <code>/blog/faq</code> shows that the second rule is never used:</p>
+<pre><code>warning: line 2: Never used: line 1 (/blog/*     /journal/:splat   301) matches everything this rule matches and comes first.
+
+1. GET https://example.com/blog/faq
+   ✓ line 1: /blog/*     /journal/:splat   301
+       First rule whose path matches.
+   - line 2: /blog/faq   /help             301
+       Would also match, but line 1 comes first.
+   =&gt; redirect 301 /journal/faq (line 1)</code></pre>
+
+<h2>How the parts fit</h2>
+<ul class="parts">
+  <li><strong><a href="../">Web page</a></strong>Paste rules, edit a request, read the trace. Everything stays in the browser.</li>
+  <li><strong><a href="cli.html">Command line</a></strong><code>trace</code> one request, <code>check</code> a rules file, or <code>test</code> a list of expectations.</li>
+  <li><strong><a href="api.html">Library</a></strong>The same functions, for your own scripts and tools.</li>
+</ul>
+<p class="arrow">all three call</p>
+<div class="core"><strong>One core</strong>A parser per platform turns the file into one rule model. A tracer follows the request through those rules, and a separate pass looks for rules that are hidden by earlier ones. It has one dependency, the path pattern library that Vercel itself uses.</div>
+
+<h2>Platforms</h2>
+<div class="table"><table><thead><tr><th></th><th>Cloudflare</th><th>Netlify</th><th>Vercel</th></tr></thead><tbody><tr><td>File</td><td><code>_redirects</code></td><td><code>_redirects</code></td><td><code>vercel.json</code></td></tr><tr><td>Matching</td><td>splats, placeholders</td><td>splats, placeholders, query, domain</td><td>path patterns, regex</td></tr><tr><td>Conditions</td><td>none on this platform</td><td>country, language, cookie</td><td><code>has</code>, <code>missing</code></td></tr><tr><td>Files on the site</td><td><code>.html</code> stripping, 404 page, app fallback</td><td>a file wins unless the rule has <code>!</code></td><td>after redirects, before rewrites</td></tr></tbody></table></div>
+<p>You always say which platform the rules are for. The same line can mean different things on two of them. <a href="platforms.html">Platforms</a> lists what is modelled, what is not, and where the public docs leave a question open.</p>
+
+<h2>What it is not</h2>
+<p class="note">edgetrace is a model built from each platform's public docs and open source code. It is not the platform. Functions, middleware, <code>_headers</code> files and dashboard rules are not read. Check rules that matter on a preview deploy.</p>
+
+<h2>Start here</h2>
+<ul>
+  <li><a href="../">Try it in the browser</a>, with sample rules for each platform.</li>
+  <li><a href="cli.html">Run it from the command line</a>. You need Node.js 20.12 or later.</li>
+  <li><a href="test-file.html">Write a test file</a> and run it in CI.</li>
+</ul>
+  </main>
+  <footer>edgetrace is MIT licensed and is not affiliated with Cloudflare, Netlify or Vercel.</footer>
+</body>
+</html>

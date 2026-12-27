@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>edgetrace test file format</title>
+  <meta name="description" content="The JSON file that edgetrace test reads: fields, expectations, defaults and a CI example.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <nav class="top" aria-label="Docs"><div><strong>edgetrace</strong><a href="index.html">Overview</a><a href="cli.html">Command line</a><a href="test-file.html" aria-current="page">Test file</a><a href="platforms.html">Platforms</a><a href="api.html">Library</a><a href="../">Open the tool</a><a href="https://github.com/ragnar-lothbrok/edgetrace">Source</a></div></nav>
+  <main>
+<h1>Test file</h1>
+<p class="lead">A JSON file that names a rules file and lists requests with the outcome you expect. <code>edgetrace test</code> runs it and exits with 1 when a case fails.</p>
+
+<h2>Example</h2>
+<p>Say <code>public/_redirects</code> holds these Netlify rules. The <code>!</code> is needed because the site has an <code>/index.html</code>, which would otherwise win:</p>
+<pre><code>/           /anz              302!  Country=au,nz
+/blog/*     /journal/:splat   301</code></pre>
+<p>Then <code>redirects.test.json</code> can say:</p>
+<pre><code>{
+  &quot;platform&quot;: &quot;netlify&quot;,
+  &quot;rules&quot;: &quot;./public/_redirects&quot;,
+  &quot;files&quot;: [&quot;/index.html&quot;],
+  &quot;tests&quot;: [
+    { &quot;url&quot;: &quot;/blog/hello&quot;, &quot;expect&quot;: { &quot;status&quot;: 301, &quot;finalUrl&quot;: &quot;/journal/hello&quot;, &quot;redirects&quot;: 1 } },
+    { &quot;name&quot;: &quot;home page in New Zealand&quot;, &quot;url&quot;: &quot;/&quot;, &quot;country&quot;: &quot;NZ&quot;, &quot;expect&quot;: { &quot;location&quot;: &quot;/anz&quot; } }
+  ]
+}</code></pre>
+<pre><code>$ edgetrace test redirects.test.json
+ok   GET /blog/hello
+ok   home page in New Zealand
+
+2 passed, 0 failed</code></pre>
+
+<h2>File fields</h2>
+<div class="table"><table><thead><tr><th>Field</th><th>Required</th><th>Default</th><th>Meaning</th></tr></thead><tbody><tr><td><code>platform</code></td><td>yes</td><td></td><td><code>cloudflare</code>, <code>netlify</code> or <code>vercel</code>.</td></tr><tr><td><code>rules</code></td><td>yes</td><td></td><td>Path of the rules file, relative to the test file.</td></tr><tr><td><code>tests</code></td><td>yes</td><td></td><td>A non-empty list of cases.</td></tr><tr><td><code>files</code></td><td>no</td><td>not known</td><td>Paths of the deployed files, such as <code>/index.html</code>. A file can win over a rule, so this makes results exact.</td></tr><tr><td><code>hosts</code></td><td>no</td><td>none</td><td>Other hosts served by the same rules. Redirects to them are followed.</td></tr><tr><td><code>htmlHandling</code></td><td>no</td><td><code>"auto"</code></td><td>Cloudflare Workers <code>html_handling</code>: <code>"auto"</code> or <code>"none"</code>.</td></tr><tr><td><code>maxRedirects</code></td><td>no</td><td>20</td><td>Redirects to follow before giving up with <code>too-many-redirects</code>.</td></tr><tr><td><code>longChain</code></td><td>no</td><td>2</td><td>Warn when a request goes through more redirects than this.</td></tr><tr><td><code>$schema</code></td><td>no</td><td></td><td>Ignored by edgetrace. Lets an editor check the file.</td></tr></tbody></table></div>
+
+<h2>Case fields</h2>
+<div class="table"><table><thead><tr><th>Field</th><th>Required</th><th>Meaning</th></tr></thead><tbody><tr><td><code>url</code></td><td>yes</td><td>A path such as <code>/blog/faq?x=1</code>, or a full URL. A path is traced on <code>https://example.com</code>.</td></tr><tr><td><code>expect</code></td><td>yes</td><td>What should happen. It needs at least one field, so that a case cannot pass by saying nothing.</td></tr><tr><td><code>name</code></td><td>no</td><td>Shown in the report. Defaults to the method and URL.</td></tr><tr><td><code>method</code></td><td>no</td><td>Request method. Default <code>GET</code>.</td></tr><tr><td><code>headers</code></td><td>no</td><td>Request headers, as an object.</td></tr><tr><td><code>cookies</code></td><td>no</td><td>Cookies, as an object.</td></tr><tr><td><code>country</code></td><td>no</td><td>The visitor's two-letter country code.</td></tr></tbody></table></div>
+
+<h2>What you can expect</h2>
+<p>Only the fields you list are compared.</p>
+<div class="table"><table><thead><tr><th>Field</th><th>Compared with</th></tr></thead><tbody><tr><td><code>outcome</code></td><td><code>pass-through</code>, <code>rewrite</code>, <code>redirect</code>, <code>loop</code>, <code>too-many-redirects</code> or <code>unsupported</code>.</td></tr><tr><td><code>status</code></td><td>Status of the first response.</td></tr><tr><td><code>location</code></td><td>First <code>Location</code> header. Use <code>null</code> to say there is no redirect.</td></tr><tr><td><code>rule</code></td><td>The rule behind the first response, such as <code>"line 3"</code> or <code>"redirects[0]"</code>. Use <code>null</code> for none.</td></tr><tr><td><code>finalUrl</code></td><td>Where the visitor ends up. Start it with <code>/</code> to ignore the host.</td></tr><tr><td><code>finalStatus</code></td><td>Status of the last response. It is <code>null</code> when the rules alone do not decide it, for example when no file list is given.</td></tr><tr><td><code>target</code></td><td>The file, path or URL that answers the last request.</td></tr><tr><td><code>redirects</code></td><td>Number of redirects on the way.</td></tr><tr><td><code>headers</code></td><td>Response headers added by <code>vercel.json</code> on the last response.</td></tr></tbody></table></div>
+
+<h2>Rules that protect you from a false pass</h2>
+<ul>
+  <li>An unknown field anywhere in the file is an error with exit code 2. A typo such as <code>"stauts"</code> cannot pass quietly.</li>
+  <li>An empty <code>expect</code> is an error.</li>
+  <li>If a case runs into a rule edgetrace cannot model, the case fails, unless it expects <code>"outcome": "unsupported"</code>.</li>
+  <li>An error in the rules file fails the run even when every case passes. Add <code>--strict</code> to treat warnings the same way.</li>
+</ul>
+
+<h2>Editor support</h2>
+<p>A JSON Schema for this format is at <a href="test-file.schema.json">test-file.schema.json</a>. Point <code>$schema</code> at it to get completion and checks in editors that support JSON Schema:</p>
+<pre><code>{
+  &quot;$schema&quot;: &quot;https://ragnar-lothbrok.github.io/edgetrace/docs/test-file.schema.json&quot;,
+  &quot;platform&quot;: &quot;netlify&quot;,
+  ...
+}</code></pre>
+
+<h2>In GitHub Actions</h2>
+<pre><code>name: Redirects
+on: [push, pull_request]
+jobs:
+  redirects:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npx --yes github:ragnar-lothbrok/edgetrace#v0.1.0 test redirects.test.json</code></pre>
+<p>The repository's <code>examples</code> folder has a complete rules file and test file for each platform.</p>
+  </main>
+  <footer>edgetrace is MIT licensed and is not affiliated with Cloudflare, Netlify or Vercel.</footer>
+</body>
+</html>

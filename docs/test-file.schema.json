@@ -1,0 +1,52 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://ragnar-lothbrok.github.io/edgetrace/docs/test-file.schema.json",
+  "title": "edgetrace test file",
+  "description": "A rules file, and the outcome you expect for a list of requests.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["platform", "rules", "tests"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "platform": { "enum": ["cloudflare", "netlify", "vercel"], "description": "Which platform the rules are for. It is never guessed." },
+    "rules": { "type": "string", "description": "Path of the rules file, relative to this file." },
+    "files": { "type": "array", "items": { "type": "string" }, "description": "Paths of the deployed files, such as /index.html. Leave out if unknown." },
+    "hosts": { "type": "array", "items": { "type": "string" }, "description": "Other hosts served by the same rules." },
+    "htmlHandling": { "enum": ["auto", "none"], "default": "auto", "description": "Cloudflare Workers html_handling." },
+    "maxRedirects": { "type": "integer", "minimum": 1, "default": 20, "description": "Redirects to follow before giving up." },
+    "longChain": { "type": "integer", "minimum": 0, "default": 2, "description": "Warn when a request goes through more redirects than this." },
+    "tests": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["url", "expect"],
+        "properties": {
+          "name": { "type": "string", "description": "Shown in the report. Defaults to the method and URL." },
+          "url": { "type": "string", "description": "A path such as /blog/faq?x=1, or a full URL." },
+          "method": { "type": "string", "default": "GET" },
+          "headers": { "type": "object", "additionalProperties": { "type": "string" } },
+          "cookies": { "type": "object", "additionalProperties": { "type": "string" } },
+          "country": { "type": "string", "description": "Two-letter country code of the visitor." },
+          "expect": {
+            "type": "object",
+            "additionalProperties": false,
+            "minProperties": 1,
+            "properties": {
+              "outcome": { "enum": ["pass-through", "rewrite", "redirect", "loop", "too-many-redirects", "unsupported"] },
+              "status": { "type": "integer", "description": "Status of the first response." },
+              "location": { "type": ["string", "null"], "description": "First Location header, or null for no redirect." },
+              "rule": { "type": ["string", "null"], "description": "Rule behind the first response, such as \"line 3\" or \"redirects[0]\", or null for none." },
+              "finalUrl": { "type": "string", "description": "Where the visitor ends up. Start with / to ignore the host." },
+              "finalStatus": { "type": ["integer", "null"], "description": "Status of the last response, or null when the rules alone do not decide it." },
+              "target": { "type": "string", "description": "File, path or URL that answers the last request." },
+              "redirects": { "type": "integer", "minimum": 0, "description": "Number of redirects on the way." },
+              "headers": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Response headers set by vercel.json on the last response." }
+            }
+          }
+        }
+      }
+    }
+  }
+}

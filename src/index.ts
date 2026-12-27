@@ -1,4 +1,7 @@
 export * from './types.ts';
 export { DOCS } from './docs.ts';
 export { parseRules, trace, parseCookies } from './trace.ts';
-export { runTests, type TestFile, type TestCase, type TestReport } from './testfile.ts';
+export {
+  runTests, validateTestFile,
+  type CaseReport, type Expectation, type TestCase, type TestFile, type TestReport,
+} from './testfile.ts';
