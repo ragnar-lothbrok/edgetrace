@@ -29,6 +29,312 @@ It is for people who look after redirects on a static site, docs site or single-
 
 The [docs](docs/index.html) cover the [command line](docs/cli.html), the [test file format](docs/test-file.html), [platform notes](docs/platforms.html) and the [library](docs/api.html). They are plain HTML files in `docs/`, shipped next to the web page.
 
+## Architecture and design
+
+### Architecture
+
+edgetrace has no server and no database. One core, written in TypeScript, is used in three ways: by the web page, by the command line and as a library. The web page runs the core inside the browser, so the rules and the request never leave it.
+
+```mermaid
+flowchart TB
+  subgraph browser["Your browser"]
+    page["Web page"]
+    share["Share link"]
+    docsite["Docs pages"]
+  end
+
+  subgraph machine["Your machine or CI job"]
+    cli["Command line"]
+    script["Your own script"]
+    files[("Local files")]
+  end
+
+  subgraph core["Core library"]
+    api["Public entry"]
+    parsers["Platform parsers"]
+    headers["Header rules"]
+    analyze["Hidden rule check"]
+    tracer["Tracer"]
+    matchers["Platform matchers"]
+    tests["Test runner"]
+    lists["URL lists"]
+  end
+
+  pagesHost["GitHub Pages"]
+  platforms["Cloudflare, Netlify, Vercel"]
+
+  pagesHost -- "serves static files once" --> page
+  pagesHost -- "serves static files once" --> docsite
+  page -- "rules and request, in memory" --> api
+  page -- "packs the form on a button press" --> share
+  share -- "fills the form when a link is opened" --> page
+  cli -- "reads" --> files
+  cli -- "writes a starter test file" --> files
+  cli --> api
+  script --> api
+  api --> parsers
+  api --> headers
+  api --> tracer
+  api --> tests
+  api --> lists
+  parsers --> analyze
+  tracer --> matchers
+  tracer --> headers
+  tests --> tracer
+  platforms -. "never contacted" .- core
+```
+
+Nothing in the picture sends your rules anywhere. GitHub Pages only hands out the static files of the page. A shared link keeps the form after the `#` of the address, and browsers do not send that part to a server.
+
+| Part | What it does | Code |
+| --- | --- | --- |
+| Web page | A form for rules and a request, and the trace drawn as cards | `web/index.html`, `web/main.ts`, `web/style.css` |
+| Share link | Packs the form into text for a link, and reads it back | `web/share.ts` |
+| Docs pages | Plain HTML pages about the command line, test file, platforms and library | `docs/` |
+| Command line | The `trace`, `test`, `check` and `list` commands. The only part that reads and writes files | `src/cli.ts`, `src/format.ts` |
+| Public entry | What the web page, the command line and your script import | `src/index.ts` |
+| Platform parsers | Turn one platform's file into the shared rule model, and report lines the platform ignores | `src/cloudflare.ts`, `src/netlify.ts`, `src/netlify-toml.ts`, `src/vercel.ts` |
+| Platform matchers | Decide one response for one request, and say why each rule did or did not match | the same four files |
+| Header rules | Read `_headers` files and add response headers to each step | `src/headers.ts` |
+| Hidden rule check | Finds rules that an earlier rule always hides | `src/analyze.ts` |
+| Tracer | Follows the request from response to response, and finds loops and long chains | `src/trace.ts` |
+| Test runner | Checks a test file and compares each trace with what the file expects | `src/testfile.ts` |
+| URL lists | Reads a list of URLs or a sitemap, and makes starter tests | `src/list.ts` |
+| Shared types and helpers | The rule model, links to the platform docs, small helpers | `src/types.ts`, `src/docs.ts`, `src/util.ts` |
+| Site build | Bundles the web page and copies the docs into `site/` | `web/build.mjs` |
+| GitHub Pages | Hosts `site/` as static files. Deployed by a workflow on each push to `main` | `.github/workflows/pages.yml` |
+
+### Main flows
+
+Tracing a request in the browser. Every step happens on the page:
+
+```mermaid
+sequenceDiagram
+  actor User
+  participant Page as Web page
+  participant Parser as Platform parser
+  participant Tracer
+  participant Matcher as Platform matcher
+  participant Headers as Header rules
+
+  User->>Page: Types rules and a request
+  Page->>Parser: parseRules(text, platform)
+  Parser-->>Page: RuleSet with rules and diagnostics
+  opt A headers file was pasted
+    Page->>Headers: parseHeaders(text, platform)
+    Headers-->>Page: HeaderSet
+  end
+  Page->>Tracer: trace(ruleSet, request, options)
+  loop Until a response is not a redirect, or a loop is found
+    Tracer->>Matcher: Decide one response for this URL
+    Matcher-->>Tracer: Hop with a check for every rule
+    Tracer->>Headers: Add response headers to the hop
+    Note over Tracer: A redirect to one of the site's hosts becomes the next URL
+  end
+  Tracer-->>Page: TraceResult
+  Page-->>User: Verdict and one card for each hop
+```
+
+Running a test file in CI:
+
+```mermaid
+sequenceDiagram
+  participant Job as CI job
+  participant CLI as Command line
+  participant Disk as Local files
+  participant Core as Core library
+
+  Job->>CLI: edgetrace test redirects.test.json
+  CLI->>Disk: Read the test file
+  CLI->>Core: validateTestFile(data)
+  Core-->>CLI: Test file, or an error for an unknown field
+  CLI->>Disk: Read the rules file and the headers file, if named
+  CLI->>Core: parseRules and parseHeaders
+  Core-->>CLI: RuleSet and HeaderSet with diagnostics
+  CLI->>Core: runTests(ruleSet, file)
+  loop Each test case
+    Core->>Core: Trace the request and compare with expect
+  end
+  Core-->>CLI: Passed, failed and the trace of each case
+  CLI-->>Job: Report, and exit code 0, 1 or 2
+```
+
+### Data model
+
+There is no database. These are the structures the code works with. A parser makes a `RuleSet`, the tracer turns a `RuleSet` and a `MockRequest` into a `TraceResult`, and a test file wraps requests with what they should give.
+
+```mermaid
+classDiagram
+  class RuleSet {
+    platform
+    unsupported
+    cleanUrls
+    trailingSlash
+  }
+  class Rule {
+    where
+    line
+    kind
+    source
+    destination
+    status
+    force
+    unsupported
+    raw
+  }
+  class Condition {
+    type
+  }
+  class Diagnostic {
+    severity
+    code
+    message
+    where
+    source
+  }
+  class HeaderSet {
+    platform
+  }
+  class HeaderRule {
+    where
+    line
+    source
+    set
+    unset
+    raw
+  }
+  class MockRequest {
+    url
+    method
+    headers
+    cookies
+    country
+  }
+  class ParseOptions {
+    htmlHandling
+    format
+  }
+  class TraceOptions {
+    files
+    hosts
+    maxRedirects
+    longChain
+  }
+  class TraceResult {
+    platform
+    outcome
+    external
+    finalUrl
+    finalStatus
+    redirects
+    summary
+    warnings
+  }
+  class Hop {
+    method
+    url
+    action
+    rule
+    status
+    location
+    target
+    external
+    headers
+    notes
+  }
+  class RuleCheck {
+    where
+    raw
+    result
+    reason
+  }
+  class TestFile {
+    platform
+    rules
+    headersFile
+  }
+  class TestCase {
+    name
+  }
+  class Expectation {
+    outcome
+    status
+    location
+    rule
+    finalUrl
+    finalStatus
+    target
+    redirects
+    headers
+  }
+  class TestReport {
+    passed
+    failed
+  }
+  class CaseReport {
+    name
+    ok
+    failures
+  }
+
+  RuleSet "1" *-- "many" Rule : rules
+  RuleSet "1" *-- "many" Diagnostic : diagnostics
+  RuleSet "1" *-- "many" HeaderRule : headerRules
+  Rule "1" *-- "many" Condition : conditions
+  HeaderSet "1" *-- "many" HeaderRule : rules
+  HeaderSet "1" *-- "many" Diagnostic : diagnostics
+  TraceOptions "1" o-- "0..1" HeaderSet : headerRules
+  TraceResult "1" *-- "many" Hop : hops
+  Hop "1" *-- "many" RuleCheck : checks
+  ParseOptions <|-- TraceOptions
+  MockRequest <|-- TestCase
+  TraceOptions <|-- TestFile
+  TestFile "1" *-- "many" TestCase : tests
+  TestCase "1" *-- "1" Expectation : expect
+  TestReport "1" *-- "many" CaseReport : cases
+  CaseReport "1" o-- "0..1" TraceResult : result
+```
+
+A `Rule` has a `kind` of redirect, rewrite or header. A `Hop` and a `RuleCheck` name a rule by its `where` label, such as `line 3` or `redirects[0]`, and do not hold the rule itself. All of these are declared in `src/types.ts` and `src/testfile.ts`.
+
+**Where state is kept**
+
+- **Memory only.** The core keeps nothing between calls. Each parse and each trace starts from its inputs.
+- **The web page** keeps the form in the page. It uses no cookies and no browser storage, and makes no network calls after it has loaded. A link is made only when you press the button. It holds the form after the `#`, and the address bar is not changed.
+- **The command line** reads the files you name, and writes one file only when you ask for it with `--write-tests`.
+
+**Files read**
+
+| File | Format | Read by |
+| --- | --- | --- |
+| `_redirects` | Text, one rule per line | Cloudflare and Netlify parsers |
+| `netlify.toml` | TOML. Only the `[[redirects]]` and `[[headers]]` tables are used | Netlify parser |
+| `vercel.json` | JSON | Vercel parser |
+| `_headers` | Text, a path line followed by indented header lines | Header rules, for Cloudflare and Netlify |
+| Test file | JSON, described by `docs/test-file.schema.json` | Test runner |
+| URL list | Text with one URL or path per line, or a sitemap in XML | `list` command |
+| Deployed folder | Only the file names under `--dir` are read, never the contents | `trace` and `list` commands |
+
+**Files written**
+
+| File | Format | Written by |
+| --- | --- | --- |
+| Starter test file | JSON, the same format as a test file | `list --write-tests`, and never over an existing file |
+| `dist/`, `site/` | Build output, not kept in git | `npm run build`, `npm run build:web` |
+
+### Design decisions
+
+- **One core for the page, the command line and the library**, so all three give the same answer. Only `src/cli.ts` touches the file system, which is what lets the same code run in a browser.
+- **The platform is always chosen by the user and never guessed**, because the same line means different things on two platforms.
+- **One parser and one matcher per platform, with a shared rule model.** A fix for one platform cannot change another, and the tracer, the tests and the output code are written once.
+- **"Not supported" is a result of its own.** When a rule uses something edgetrace does not model, the trace stops and a test fails. A confident wrong answer would be worse than none.
+- **Every message carries a link to its source.** The links to the platform docs sit in one file, `src/docs.ts`, so a claim can be checked.
+- **The tracer follows redirects the way a browser does**, changing the method where a browser would. It stops at a loop, at a host that is not part of the site, or after 20 redirects unless you set another limit.
+- **A rule is called hidden only when that can be proved.** A false alarm would teach people to ignore the warning.
+- **A test file is strict.** An unknown field, a misspelt outcome or an empty `expect` is an error, so a typo cannot pass quietly.
+- **Few dependencies.** There are two at run time: the path pattern library that Vercel itself uses, and a TOML reader. The web page loads no outside scripts, fonts or trackers, and its content security policy blocks them.
+- **Docs are plain HTML with no build step**, and tests fail when the README or the docs drift away from the code.
+
 ## Requirements
 
 - Node.js 20.12 or later, for the command line and the library. Working on the code needs Node.js 22.18 or later.
