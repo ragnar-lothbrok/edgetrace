@@ -11,9 +11,11 @@
     "platform": { "enum": ["cloudflare", "netlify", "vercel"], "description": "Which platform the rules are for. It is never guessed." },
     "rules": { "type": "string", "description": "Path of the rules file, relative to this file. A name that ends in .toml is read as a netlify.toml." },
     "headersFile": { "type": "string", "description": "Path of a _headers file, relative to this file. Cloudflare and Netlify only." },
+    "netlifyToml": { "type": "string", "description": "Path of a netlify.toml used next to a _redirects file, relative to this file. Netlify only." },
     "files": { "type": "array", "items": { "type": "string" }, "description": "Paths of the deployed files, such as /index.html. Leave out if unknown." },
     "hosts": { "type": "array", "items": { "type": "string" }, "description": "Other hosts served by the same rules." },
-    "htmlHandling": { "enum": ["auto", "none"], "default": "auto", "description": "Cloudflare Workers html_handling." },
+    "htmlHandling": { "enum": ["auto", "auto-trailing-slash", "force-trailing-slash", "drop-trailing-slash", "none"], "default": "auto", "description": "Cloudflare only. auto is Pages. The others are the html_handling values of a Worker." },
+    "notFoundHandling": { "enum": ["none", "404-page", "single-page-application"], "description": "Cloudflare Workers not_found_handling. Setting it means Workers, not Pages." },
     "maxRedirects": { "type": "integer", "minimum": 1, "default": 20, "description": "Redirects to follow before giving up." },
     "longChain": { "type": "integer", "minimum": 0, "default": 2, "description": "Warn when a request goes through more redirects than this." },
     "tests": {
@@ -30,6 +32,7 @@
           "headers": { "type": "object", "additionalProperties": { "type": "string" } },
           "cookies": { "type": "object", "additionalProperties": { "type": "string" } },
           "country": { "type": "string", "description": "Two-letter country code of the visitor." },
+          "roles": { "type": "array", "items": { "type": "string" }, "description": "Netlify only: roles the visitor has. Leave out for a visitor who is not logged in." },
           "expect": {
             "type": "object",
             "additionalProperties": false,

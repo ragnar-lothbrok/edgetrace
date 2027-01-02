@@ -1,0 +1,13 @@
+{
+  "platform": "cloudflare",
+  "rules": "./cloudflare/_redirects",
+  "htmlHandling": "drop-trailing-slash",
+  "notFoundHandling": "404-page",
+  "files": ["/index.html", "/about.html", "/docs-home/index.html", "/shell.html", "/404.html"],
+  "tests": [
+    { "name": "one address for each page", "url": "/about/", "expect": { "status": 307, "location": "/about", "finalStatus": 200 } },
+    { "name": "folders lose the slash too", "url": "/docs-home", "expect": { "status": 200, "target": "/docs-home/index.html" } },
+    { "name": "rules run before the files", "url": "/about-us", "expect": { "rule": "line 2", "finalUrl": "/about", "redirects": 1 } },
+    { "name": "missing pages show the 404 page", "url": "/nothing", "expect": { "status": 404, "target": "/404.html" } }
+  ]
+}

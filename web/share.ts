@@ -1,7 +1,7 @@
 import { PLATFORMS, type Platform } from '../src/index.ts';
 
 /** Form fields that a shared link carries, next to the platform. */
-export const SHARE_FIELDS = ['rules', 'url', 'method', 'country', 'cookies', 'headers', 'files', 'headersfile', 'toml', 'html-none'] as const;
+export const SHARE_FIELDS = ['rules', 'url', 'method', 'country', 'cookies', 'headers', 'files', 'headersfile', 'toml', 'tomlfile', 'bulk', 'urls', 'roles', 'html-handling', 'not-found'] as const;
 const VERSION = 1;
 /** Far more than any real rules file, and small enough to stay quick. */
 const MAX_LENGTH = 200_000;
@@ -28,6 +28,8 @@ export function decodeShare(text: string): Record<string, string> | undefined {
     const state: Record<string, string> = { platform: record.platform as string };
     // Only known fields, and only text, are taken from a link.
     for (const id of SHARE_FIELDS) if (typeof record[id] === 'string') state[id] = record[id];
+    // Links made before the other Workers settings were added had one tick box.
+    if (record['html-none'] === '1') state['html-handling'] = 'none';
     return state;
   } catch {
     return undefined;

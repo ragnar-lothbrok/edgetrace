@@ -43,9 +43,11 @@ export function parseVercel(text: string): RuleSet {
       report('error', 'not-supported', set.unsupported, key);
     }
   }
-  for (const key of ['bulkRedirectsPath', 'proxy']) {
-    if (key in config) report('warning', 'not-supported', `"${key}" is not supported and is left out of the trace. It can change the result.`, key);
-  }
+  if ('proxy' in config) report('warning', 'not-supported', '"proxy" is not supported and is left out of the trace. It can change the result.', 'proxy');
+  if (typeof config.bulkRedirectsPath === 'string' && config.bulkRedirectsPath) {
+    set.bulkRedirectsPath = config.bulkRedirectsPath;
+    report('warning', 'bulk-not-read', `The bulk redirects in "${config.bulkRedirectsPath}" are not part of this trace. Vercel checks them before everything else, so they can change the result.`, 'bulkRedirectsPath', DOCS.vcBulk);
+  } else if (config.bulkRedirectsPath !== undefined) report('error', 'bad-value', '"bulkRedirectsPath" must be the path of a file or folder.', 'bulkRedirectsPath', DOCS.vcBulk);
   for (const key of ['cleanUrls', 'trailingSlash'] as const) {
     if (typeof config[key] === 'boolean') set[key] = config[key];
     else if (config[key] !== undefined) report('error', 'bad-value', `"${key}" must be true or false.`, key);
@@ -267,6 +269,47 @@ function findFile(pathname: string, files: Set<string>, cleanUrls: boolean): str
   return options.find((o) => files.has(o));
 }
 
+const SHOWN_BULK = 200;
+
+/** Bulk redirects match one path each, and come before everything else. */
+function decideBulk(rules: Rule[], req: HopRequest, checks: RuleCheck[], notes: string[], reserved: boolean): { rule: Rule; unsupported?: string } | undefined {
+  const path = safeDecode(req.url.pathname);
+  const bare = (p: string) => p.toLowerCase().replace(/\/$/, '');
+  const hits: Rule[] = [];
+  const near = (rule: Rule, why: string) => checks.push(check(rule, 'near', why));
+  let missed = 0;
+  for (const rule of rules) {
+    const source = safeDecode(rule.source);
+    if (bare(source) !== bare(path)) {
+      if (missed++ < SHOWN_BULK) checks.push(check(rule, 'no-match', 'The path is different. Bulk redirects have no wildcards.'));
+    } else if (rule.bulk!.host && rule.bulk!.host !== req.url.host) near(rule, `The path matches, but this is for the host ${rule.bulk!.host}.`);
+    else if (source.toLowerCase() !== path.toLowerCase()) near(rule, 'Only the slash at the end is different. The Vercel docs do not say whether that matters, so edgetrace takes it as a different path.');
+    else if (rule.bulk!.caseSensitive && source !== path) near(rule, 'Only the letter case is different, and this redirect has "caseSensitive".');
+    else if (reserved) near(rule, 'Matches, but /.well-known is reserved.');
+    else {
+      // Filled in below, once it is known whether another one claims the same address.
+      hits.push(rule);
+      checks.push(check(rule, 'later', `Has the same source as ${hits[0]!.where}.`));
+    }
+  }
+  if (missed > SHOWN_BULK) notes.push(`${missed - SHOWN_BULK} more bulk redirects do not match and are not listed.`);
+  const first = hits[0];
+  if (!first) return undefined;
+  const answer = (r: Rule) => `${r.status} ${r.destination} ${r.bulk!.preserveQuery}`;
+  const clash = hits.find((r) => answer(r) !== answer(first));
+  const unsupported = clash && `${first.where} and ${clash.where} match the same address and lead to different answers. The Vercel docs do not say which one is used.`;
+  checks[checks.findIndex((c) => c.where === first.where)] = unsupported
+    ? check(first, 'unsupported', unsupported)
+    : check(first, 'matched', 'Bulk redirects come before everything else, and this one has the same path.');
+  return { rule: first, unsupported };
+}
+
+function bulkLocation(rule: Rule, url: URL): string {
+  const target = new URL(rule.destination, url);
+  if (rule.bulk!.preserveQuery) for (const [key, value] of url.searchParams) if (!target.searchParams.has(key)) target.searchParams.append(key, value);
+  return target.origin === url.origin ? target.pathname + target.search + target.hash : target.href;
+}
+
 /** Redirects that the cleanUrls and trailingSlash settings add in front of the rules. */
 function settingRedirect(set: RuleSet, pathname: string): { rule: string; path: string } | undefined {
   if (set.cleanUrls) {
@@ -297,18 +340,27 @@ export function decideVercel(set: RuleSet, req: HopRequest, options: TraceOption
   let decision: HopDecision | undefined;
   let decidedBy = '';
 
-  const setting = settingRedirect(set, pathname);
+  const reserved = /^\/\.well-known(\/|$)/.test(pathname);
+  const bulk = decideBulk(set.rules.filter((r) => r.bulk), req, checks, notes, reserved);
+  if (bulk) {
+    decidedBy = bulk.rule.where;
+    decision = bulk.unsupported ? { ...base, action: 'unsupported', rule: bulk.rule.where, status: null }
+      : { ...base, action: 'redirect', rule: bulk.rule.where, status: bulk.rule.status, location: bulkLocation(bulk.rule, req.url) };
+    if (bulk.unsupported) notes.push(`Not supported: ${bulk.unsupported}`);
+    else if (search && !bulk.rule.bulk!.preserveQuery) notes.push('The query string is dropped, because this bulk redirect does not set "preserveQueryParams".');
+  }
+
+  const setting = decision ? undefined : settingRedirect(set, pathname);
   if (setting) {
     decidedBy = setting.rule;
     decision = { ...base, action: 'redirect', rule: setting.rule, status: 308, location: setting.path + search };
     notes.push(`The "${setting.rule}" setting redirects before any rule is checked.`);
   }
-  const reserved = /^\/\.well-known(\/|$)/.test(pathname);
   if (reserved) notes.push('The /.well-known path is reserved. Vercel does not redirect or rewrite it.');
 
   // Order: redirects, headers, files, rewrites.
   const order = { redirect: 0, header: 1, rewrite: 2 };
-  const sorted = [...set.rules].sort((a, b) => order[a.kind] - order[b.kind]);
+  const sorted = set.rules.filter((r) => !r.bulk).sort((a, b) => order[a.kind] - order[b.kind]);
   let filesChecked = false;
   for (const rule of sorted) {
     if (rule.kind === 'rewrite' && !filesChecked) {

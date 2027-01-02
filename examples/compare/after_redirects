@@ -1,0 +1,4 @@
+/news/*        /journal/:splat        301
+/shop          /store                 301
+/support       /help                  301
+/help          /support               301

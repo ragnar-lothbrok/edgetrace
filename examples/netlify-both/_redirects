@@ -1,0 +1,2 @@
+# Netlify applies these rules before the ones in netlify.toml.
+/blog/*        /journal/:splat        301

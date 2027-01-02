@@ -1,0 +1,4 @@
+source,destination,permanent,statusCode,preserveQueryParams
+/old-blog,/blog,true,,
+/spring-sale,"/shop?tag=spring",,302,true
+/docs/start,/help/first-steps,true,,

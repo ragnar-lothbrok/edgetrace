@@ -27,6 +27,25 @@ export function parseRules(text: string, platform: Platform, options: ParseOptio
   return set;
 }
 
+/**
+ * Put a Netlify `_redirects` file and a netlify.toml together, as Netlify does:
+ * every `_redirects` rule comes before the rules in netlify.toml.
+ */
+export function combineNetlify(redirects: RuleSet, toml: RuleSet): RuleSet {
+  if (redirects.platform !== 'netlify' || toml.platform !== 'netlify') throw new Error('Only Netlify rules can be combined.');
+  const set: RuleSet = {
+    platform: 'netlify',
+    rules: [...redirects.rules, ...toml.rules],
+    headerRules: [...(redirects.headerRules ?? []), ...(toml.headerRules ?? [])],
+    diagnostics: [...redirects.diagnostics, ...toml.diagnostics],
+    unsupported: redirects.unsupported ?? toml.unsupported,
+  };
+  // A rule in one file can hide a rule in the other.
+  const known = new Set(set.diagnostics.map((d) => `${d.code} ${d.where}`));
+  set.diagnostics.push(...findUnreachable(set).filter((d) => !known.has(`${d.code} ${d.where}`)));
+  return set;
+}
+
 export function parseCookies(header: string | undefined): Record<string, string> {
   const cookies: Record<string, string> = {};
   for (const part of (header ?? '').split(';')) {
@@ -65,7 +84,7 @@ export function trace(set: RuleSet, request: MockRequest, options: TraceOptions 
   while (true) {
     const key = `${method} ${url.origin}${url.pathname}${url.search}`;
     seen.set(key, hops.length);
-    const req: HopRequest = { method, url, headers, cookies, country: request.country };
+    const req: HopRequest = { method, url, headers, cookies, country: request.country, roles: request.roles };
     const hop: Hop = { method, url: url.href, ...DECIDE[set.platform](set, req, options) };
     applyHeaderRules(hop, req, set, options.headerRules);
     hops.push(hop);

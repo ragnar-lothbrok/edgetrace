@@ -133,3 +133,12 @@ test('query is kept unless the destination has one', () => {
   assert.equal(run('/a /b 301', '/a?x=1').hops[0]!.location, '/b?x=1');
   assert.equal(run('/a /b?y=2 301', '/a?x=1').hops[0]!.location, '/b?y=2');
 });
+
+test('long lines, bad patterns and a folder address for a page', () => {
+  assert.deepEqual(codes(`/${'a'.repeat(1500)} /b`), ['line-too-long']);
+  assert.deepEqual(parseRules(`/${'a'.repeat(2500)} /b`, 'cloudflare').rules, []);
+  assert.deepEqual(codes('/a/*/b/* /c\n/:x/:x /c'), ['bad-pattern', 'bad-pattern']);
+  assert.equal(run('', '/%E0%A4%A', { files: ['/a.html'] }).hops[0]!.status, 404);
+  assert.equal(run('', '/a/index/', { files: ['/b.html'] }).hops[0]!.location, '/a/');
+  assert.equal(run('', '/a/index', { files: ['/b.html'] }).hops[0]!.location, '/a/');
+});

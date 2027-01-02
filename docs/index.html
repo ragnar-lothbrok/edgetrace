@@ -3,13 +3,26 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>edgetrace docs: test redirect rules before you deploy</title>
-  <meta name="description" content="What edgetrace does, who it is for and how its parts fit together.">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Redirect testing guide: Netlify, Cloudflare, Vercel</title>
+  <meta name="description" content="How edgetrace tests redirect and rewrite rules before you deploy: what it checks, who it is for, and how the page, CLI and library fit.">
+  <link rel="canonical" href="https://ragnar-lothbrok.github.io/edgetrace/docs/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="edgetrace">
+  <meta property="og:title" content="Redirect testing guide: Netlify, Cloudflare, Vercel">
+  <meta property="og:description" content="How edgetrace tests redirect and rewrite rules before you deploy: what it checks, who it is for, and how the page, CLI and library fit.">
+  <meta property="og:url" content="https://ragnar-lothbrok.github.io/edgetrace/docs/">
+  <meta property="og:image" content="https://ragnar-lothbrok.github.io/edgetrace/docs/images/social.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="A signal board: /blog/faq redirects with 301 to /journal/faq, with one lever for each rule">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%2311221b'/%3E%3Cpath d='M0 23h32' stroke='%235f776a' stroke-width='4'/%3E%3Cpath d='M0 23h8c8 0 8-14 16-14h8' fill='none' stroke='%235fe391' stroke-width='5'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="theme.css">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <nav class="top" aria-label="Docs"><div><strong>edgetrace</strong><a href="index.html" aria-current="page">Overview</a><a href="cli.html">Command line</a><a href="test-file.html">Test file</a><a href="platforms.html">Platforms</a><a href="api.html">Library</a><a href="../">Open the tool</a><a href="https://github.com/ragnar-lothbrok/edgetrace">Source</a></div></nav>
+  <header class="sign"><a class="brand" href="../">edgetrace</a><nav aria-label="Docs"><a href="index.html" aria-current="page">Overview</a><a href="cli.html">Command line</a><a href="test-file.html">Test file</a><a href="platforms.html">Platforms</a><a href="api.html">Library</a><a href="../">Open the tool</a><a href="https://github.com/ragnar-lothbrok/edgetrace">Source</a></nav><label class="shift"><input type="checkbox" id="shift" role="switch" autocomplete="off"> Light or dark</label></header>
   <main>
 <h1>See which redirect rule handles a request, and why</h1>
 <p class="lead">edgetrace reads a Cloudflare or Netlify <code>_redirects</code> file, a <code>netlify.toml</code> or a <code>vercel.json</code>, follows a made-up request through it one response at a time, and explains every rule on the way. It runs on your machine or in your browser and never contacts a platform.</p>
@@ -29,6 +42,7 @@
   <li><strong>Tests for CI.</strong> A JSON file of requests and expected outcomes, with a non-zero exit code when one fails.</li>
   <li><strong>Response headers.</strong> Add a <code>_headers</code> file and each step shows the headers it gets.</li>
   <li><strong>A list of URLs at once.</strong> Check every old link or a sitemap in one run, and save the result as a starter test file.</li>
+  <li><strong>Old rules against new.</strong> See which URLs a change breaks, fixes or moves before you deploy it.</li>
   <li><strong>Honest gaps.</strong> When a rule uses something edgetrace does not model, the result is "unsupported". It does not guess.</li>
 </ul>
 
@@ -49,14 +63,14 @@
 <h2>How the parts fit</h2>
 <ul class="parts">
   <li><strong><a href="../">Web page</a></strong>Paste rules, edit a request, read the trace. Everything stays in the browser. A button copies a link to the same trace.</li>
-  <li><strong><a href="cli.html">Command line</a></strong><code>trace</code> one request, <code>list</code> many, <code>check</code> a rules file, or <code>test</code> a list of expectations.</li>
+  <li><strong><a href="cli.html">Command line</a></strong><code>trace</code> one request, <code>list</code> many, <code>compare</code> two versions, <code>check</code> a rules file, or <code>test</code> a list of expectations.</li>
   <li><strong><a href="api.html">Library</a></strong>The same functions, for your own scripts and tools.</li>
 </ul>
 <p class="arrow">all three call</p>
 <div class="core"><strong>One core</strong>A parser per platform turns the file into one rule model. A tracer follows the request through those rules, and a separate pass looks for rules that are hidden by earlier ones. It has two dependencies: the path pattern library that Vercel itself uses, and a TOML reader for <code>netlify.toml</code>.</div>
 
 <h2>Platforms</h2>
-<div class="table"><table><thead><tr><th></th><th>Cloudflare</th><th>Netlify</th><th>Vercel</th></tr></thead><tbody><tr><td>File</td><td><code>_redirects</code></td><td><code>_redirects</code> or <code>netlify.toml</code></td><td><code>vercel.json</code></td></tr><tr><td>Response headers</td><td><code>_headers</code></td><td><code>_headers</code>, <code>netlify.toml</code></td><td><code>vercel.json</code></td></tr><tr><td>Matching</td><td>splats, placeholders</td><td>splats, placeholders, query, domain</td><td>path patterns, regex</td></tr><tr><td>Conditions</td><td>none on this platform</td><td>country, language, cookie</td><td><code>has</code>, <code>missing</code></td></tr><tr><td>Files on the site</td><td><code>.html</code> stripping, 404 page, app fallback</td><td>a file wins unless the rule has <code>!</code></td><td>after redirects, before rewrites</td></tr></tbody></table></div>
+<div class="table"><table><thead><tr><th></th><th>Cloudflare</th><th>Netlify</th><th>Vercel</th></tr></thead><tbody><tr><td>File</td><td><code>_redirects</code></td><td><code>_redirects</code> or <code>netlify.toml</code></td><td><code>vercel.json</code> and bulk redirect files</td></tr><tr><td>Response headers</td><td><code>_headers</code></td><td><code>_headers</code>, <code>netlify.toml</code></td><td><code>vercel.json</code></td></tr><tr><td>Matching</td><td>splats, placeholders</td><td>splats, placeholders, query, domain</td><td>path patterns, regex</td></tr><tr><td>Conditions</td><td>none on this platform</td><td>country, language, cookie, role</td><td><code>has</code>, <code>missing</code></td></tr><tr><td>Files on the site</td><td><code>.html</code> stripping, 404 page, app fallback, and the Workers settings for both</td><td>a file wins unless the rule has <code>!</code></td><td>after redirects, before rewrites</td></tr></tbody></table></div>
 <p>You always say which platform the rules are for. The same line can mean different things on two of them. <a href="platforms.html">Platforms</a> lists what is modelled, what is not, and where the public docs leave a question open.</p>
 
 <h2>What it is not</h2>

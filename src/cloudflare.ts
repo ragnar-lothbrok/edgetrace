@@ -1,7 +1,8 @@
 import type {
-  Diagnostic, HopDecision, HopRequest, ParseOptions, Rule, RuleCheck, RuleSet, TraceOptions,
+  Diagnostic, HopDecision, HopRequest, HtmlHandling, ParseOptions, Rule, RuleCheck, RuleSet, TraceOptions,
 } from './types.ts';
 import { DOCS } from './docs.ts';
+import { findWorkersAsset } from './workers-assets.ts';
 import { check, escapeRegex, explainPathMiss, normaliseFiles, safeDecode } from './util.ts';
 
 const STATUS_CODES = new Set([200, 301, 302, 303, 307, 308]);
@@ -89,7 +90,7 @@ export function parseCloudflare(text: string, options: ParseOptions = {}): RuleS
         report('warning', 'index-rewrite-ignored',
           wildcard
             ? `Cloudflare's parser ignores this line. For a single-page app you do not need it: Pages serves /index.html for unknown paths when there is no top-level 404.html.`
-            : `The rule is valid and is not a loop in itself, but Cloudflare's parser ignores it while HTML handling is on, because Cloudflare would answer "${toToken}" with a redirect to "${stripHtml(toToken)}".${source === '/' ? ' You do not need it: "/" already serves /index.html.' : ''} With html_handling "none" on Workers the rule applies.`,
+            : `The rule is valid and is not a loop in itself, but Cloudflare's parser ignores it while HTML handling is on, because Cloudflare would answer "${toToken}" with a redirect to "${pageAddress(toToken, options.htmlHandling)}".${source === '/' ? ' You do not need it: "/" already serves /index.html.' : ''} With html_handling "none" on Workers the rule applies.`,
           root && !wildcard ? DOCS.cfIndexIssue : DOCS.cfParser);
         continue;
       }
@@ -112,10 +113,11 @@ export function parseCloudflare(text: string, options: ParseOptions = {}): RuleS
       report('error', 'bad-pattern', 'Ignored: a source may contain one "*" only, and each placeholder name once.');
       continue;
     }
-    if (status !== 200 && !external && options.htmlHandling !== 'none' && !dynamic) {
+    if (status !== 200 && !external && !dynamic) {
       const target = toToken.replace(/[?#].*$/, '');
-      if (stripHtml(target) === source && target !== source) {
-        report('warning', 'html-strip-loop', `Will loop if "${target}" exists: Pages redirects "${target}" back to "${source}".`, DOCS.cfServing);
+      if (pageAddress(target, options.htmlHandling) === source && target !== source) {
+        const pages = !isWorkers(options);
+        report('warning', 'html-strip-loop', `Will loop if "${target}" exists: ${pages ? 'Pages' : 'Cloudflare'} redirects "${target}" back to "${source}".`, pages ? DOCS.cfServing : DOCS.cfHtmlHandling);
       }
     }
 
@@ -148,8 +150,18 @@ function fill(template: string, groups: Record<string, string>): string {
   return path.replace(/[/\\]+/g, '/') + suffix;
 }
 
-function stripHtml(path: string): string {
-  return path.replace(/\/index(\.html)?$/, '/').replace(/(.)\.html$/, '$1');
+/** Where Cloudflare sends a request for an HTML file by its full name, going by the name alone. */
+function pageAddress(path: string, mode: HtmlHandling = 'auto'): string {
+  if (mode === 'none') return path;
+  const page = /^(.*?)(\/index(?:\.html)?|\.html)$/.exec(path);
+  if (!page || !page[1]) return page?.[2]?.startsWith('/index') ? '/' : path;
+  const slash = mode === 'force-trailing-slash' || (mode !== 'drop-trailing-slash' && page[2]!.startsWith('/index'));
+  return page[1] + (slash ? '/' : '');
+}
+
+/** Any Workers setting says the rules are for Workers static assets and not for Pages. */
+function isWorkers(options: ParseOptions): boolean {
+  return options.notFoundHandling !== undefined || (options.htmlHandling ?? 'auto') !== 'auto';
 }
 
 type AssetAnswer =
@@ -157,11 +169,10 @@ type AssetAnswer =
   | { type: 'redirect'; path: string }
   | { type: 'none' };
 
-/** Which file answers a path, following Pages' HTML handling. */
-function findAsset(pathname: string, files: Set<string>, htmlHandling: 'auto' | 'none'): AssetAnswer {
+/** Which file answers a path on Pages. */
+function findPagesAsset(pathname: string, files: Set<string>): AssetAnswer {
   const path = safeDecode(pathname);
   const file = (f: string): AssetAnswer => ({ type: 'file', file: f, status: 200 });
-  if (htmlHandling === 'none') return files.has(path) ? file(path) : { type: 'none' };
 
   if (path.endsWith('/')) {
     if (files.has(`${path}index.html`)) return file(`${path}index.html`);
@@ -186,13 +197,14 @@ function findAsset(pathname: string, files: Set<string>, htmlHandling: 'auto' | 
     if (!dir) break;
   }
   if (files.has('/index.html')) {
-    return { type: 'file', file: '/index.html', status: 200, note: 'No file matches and there is no top-level 404.html, so Pages falls back to /index.html. Workers only does this with not_found_handling set.' };
+    return { type: 'file', file: '/index.html', status: 200, note: 'No file matches and there is no top-level 404.html, so Pages falls back to /index.html. Workers only does this when not_found_handling is single-page-application.' };
   }
   return { type: 'none' };
 }
 
 export function decideCloudflare(set: RuleSet, req: HopRequest, options: TraceOptions): HopDecision {
-  const htmlHandling = options.htmlHandling ?? 'auto';
+  const workers = isWorkers(options);
+  const mode = options.htmlHandling ?? 'auto';
   const files = normaliseFiles(options.files);
   const { pathname, search } = req.url;
   const checks: RuleCheck[] = [];
@@ -230,17 +242,42 @@ export function decideCloudflare(set: RuleSet, req: HopRequest, options: TraceOp
   const rule = winner?.rule.where;
   const action = winner ? 'rewrite' : 'pass-through';
   if (!files) {
-    if (htmlHandling === 'auto' && stripHtml(assetPath) !== assetPath) {
-      notes.push(`If "${assetPath}" exists, Cloudflare redirects it to "${stripHtml(assetPath)}"${stripHtml(assetPath) === pathname ? ', which leads back here and loops' : ''}. List the deployed files to check this.`);
+    const address = pageAddress(assetPath, mode);
+    if (address !== assetPath) {
+      notes.push(`If "${assetPath}" exists, Cloudflare redirects it to "${address}"${address === pathname ? ', which leads back here and loops' : ''}. List the deployed files to check this.`);
     }
     if (!winner) notes.push('No rule matched, so the static files answer. List the deployed files to see which one.');
     return { ...base, action, rule, status: winner ? 200 : null, target: assetPath };
   }
-  const asset = findAsset(assetPath, files, htmlHandling);
+  const encode = (path: string) => path.split('/').map(encodeURIComponent).join('/');
+  if (workers) {
+    // Workers decodes each segment and joins repeated slashes before it looks for a file.
+    const path = assetPath.split('/').map(safeDecode).join('/').replace(/\/+/g, '/');
+    const answer = findWorkersAsset(path, files, mode === 'auto' ? 'auto-trailing-slash' : mode, options.notFoundHandling ?? 'none');
+    if (answer.type !== 'none' && !['GET', 'HEAD'].includes(req.method)) {
+      notes.push(`Static assets only answer GET and HEAD, so a ${req.method} request gets 405.`);
+      return { ...base, action, rule, status: 405, target: assetPath };
+    }
+    const location = answer.type === 'none' ? undefined : encode(answer.type === 'redirect' ? answer.path : path);
+    if (location !== undefined && (answer.type === 'redirect' || location !== assetPath)) {
+      notes.push(answer.type === 'redirect'
+        ? `Workers serves this page at "${location}" and redirects "${assetPath}" there, because html_handling is ${mode === 'auto' ? 'auto-trailing-slash (the default)' : mode}.`
+        : `Workers serves this file at its encoded address "${location}" and redirects there.`);
+      return { ...base, action: 'redirect', rule: 'HTML handling', status: 307, location: location + search };
+    }
+    if (answer.type === 'file') {
+      if (answer.status === 404 || (answer.file === '/index.html' && path !== '/' && path !== '/index.html')) {
+        notes.push(`No file matches, so ${answer.file} answers, because not_found_handling is ${options.notFoundHandling}.`);
+      }
+      return { ...base, action, rule, status: answer.status, target: answer.file };
+    }
+    notes.push(`No deployed file answers "${assetPath}".${winner ? '' : ' If the Worker has a script, the script gets the request instead.'}`);
+    return { ...base, action, rule, status: 404, target: assetPath };
+  }
+  const asset = findPagesAsset(assetPath, files);
   if (asset.type === 'redirect') {
-    const path = asset.path.split('/').map(encodeURIComponent).join('/');
     notes.push(`Cloudflare serves HTML pages without ".html" or "/index" and redirects "${assetPath}" there. Pages sends 308; Workers static assets sends 307.`);
-    return { ...base, action: 'redirect', rule: 'HTML handling', status: 308, location: path + search };
+    return { ...base, action: 'redirect', rule: 'HTML handling', status: 308, location: encode(asset.path) + search };
   }
   if (asset.type === 'file') {
     if (asset.note) notes.push(asset.note);

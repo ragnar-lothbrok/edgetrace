@@ -1,0 +1,11 @@
+{
+  "platform": "netlify",
+  "rules": "./netlify-both/_redirects",
+  "netlifyToml": "./netlify-both/netlify.toml",
+  "files": ["/index.html", "/journal/today.html"],
+  "tests": [
+    { "name": "an old news link passes through both files", "url": "/news/today", "expect": { "rule": "redirects[0]", "finalUrl": "/journal/today", "redirects": 2, "finalStatus": 200 } },
+    { "name": "blog links need one redirect", "url": "/blog/today", "expect": { "rule": "line 2", "redirects": 1 } },
+    { "name": "headers come from netlify.toml", "url": "/", "expect": { "status": 200, "headers": { "X-Frame-Options": "DENY" } } }
+  ]
+}

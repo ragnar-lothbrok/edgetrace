@@ -11,7 +11,7 @@ export function findUnreachable(set: RuleSet): Diagnostic[] {
   const found: Diagnostic[] = [];
   const order = { redirect: 0, rewrite: 1, header: 2 };
   const rules = set.rules
-    .filter((r) => r.kind !== 'header')
+    .filter((r) => r.kind !== 'header' && !r.bulk)
     .sort((a, b) => (set.platform === 'vercel' ? order[a.kind] - order[b.kind] : 0));
   const source = { cloudflare: DOCS.cfRedirects, netlify: DOCS.nlOverview, vercel: DOCS.vcConfig }[set.platform];
   rules.forEach((rule, i) => {
@@ -47,6 +47,7 @@ function conditionsCover(a: Condition[], b: Condition[]): boolean {
       const wide = need.values.map((v) => v.toLowerCase());
       return have.values.every((v) => wide.includes(v.toLowerCase()));
     }
+    if (need.type === 'role' && have.type === 'role') return have.values.every((v) => need.values.includes(v));
     if (need.type === 'cookie-any' && have.type === 'cookie-any') return have.names.every((n) => need.names.includes(n));
     return false;
   }));

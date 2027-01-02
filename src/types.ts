@@ -1,6 +1,16 @@
 export type Platform = 'cloudflare' | 'netlify' | 'vercel';
 export const PLATFORMS: Platform[] = ['cloudflare', 'netlify', 'vercel'];
 
+/**
+ * How Cloudflare serves HTML files. "auto" is Cloudflare Pages. The others are
+ * the values of `html_handling` for Workers static assets.
+ */
+export const HTML_HANDLING = ['auto', 'auto-trailing-slash', 'force-trailing-slash', 'drop-trailing-slash', 'none'] as const;
+export type HtmlHandling = (typeof HTML_HANDLING)[number];
+/** The values of `not_found_handling` for Workers static assets. */
+export const NOT_FOUND_HANDLING = ['none', '404-page', 'single-page-application'] as const;
+export type NotFoundHandling = (typeof NOT_FOUND_HANDLING)[number];
+
 export type Severity = 'error' | 'warning' | 'info';
 
 export interface Diagnostic {
@@ -34,6 +44,8 @@ export type Condition =
   | { type: 'language'; values: string[] }
   /** Netlify: any one of these cookies is present. */
   | { type: 'cookie-any'; names: string[] }
+  /** Netlify: the visitor's token has any one of these roles. */
+  | { type: 'role'; values: string[] }
   /** Vercel has / missing entries. */
   | {
       type: 'has' | 'missing';
@@ -56,6 +68,8 @@ export interface Rule {
   force: boolean;
   conditions: Condition[];
   headers?: { key: string; value: string }[];
+  /** Set for a Vercel bulk redirect, which matches one plain path. */
+  bulk?: { host?: string; caseSensitive: boolean; preserveQuery: boolean };
   /** Set when edgetrace can read the rule but cannot say how it behaves. */
   unsupported?: string;
   raw: string;
@@ -91,11 +105,15 @@ export interface RuleSet {
   unsupported?: string;
   cleanUrls?: boolean;
   trailingSlash?: boolean;
+  /** Vercel: the file or folder of bulk redirects that vercel.json points to. See addBulkRedirects. */
+  bulkRedirectsPath?: string;
 }
 
 export interface ParseOptions {
-  /** Cloudflare Workers `html_handling`. Pages always behaves like "auto". */
-  htmlHandling?: 'auto' | 'none';
+  /** "auto" (the default) for Cloudflare Pages, or the `html_handling` value of a Worker. */
+  htmlHandling?: HtmlHandling;
+  /** The `not_found_handling` value of a Worker. Setting it means Workers, not Pages. */
+  notFoundHandling?: NotFoundHandling;
   /** Netlify only: "redirects" for a `_redirects` file (the default), "toml" for netlify.toml. */
   format?: 'redirects' | 'toml';
 }
@@ -107,6 +125,8 @@ export interface MockRequest {
   cookies?: Record<string, string>;
   /** Two-letter country code of the visitor. */
   country?: string;
+  /** Netlify: roles in the visitor's access token. Leave out for a visitor who is not logged in. */
+  roles?: string[];
 }
 
 export interface TraceOptions extends ParseOptions {
@@ -174,4 +194,5 @@ export interface HopRequest {
   headers: Record<string, string>;
   cookies: Record<string, string>;
   country?: string;
+  roles?: string[];
 }

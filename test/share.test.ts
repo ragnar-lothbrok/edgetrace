@@ -5,13 +5,13 @@ import { decodeShare, encodeShare, SHARE_FIELDS } from '../web/share.ts';
 const state = {
   platform: 'netlify', rules: '/blog/*  /journal/:splat  301\n/café  /coffee ☕', url: '/blog/faq?x=1&y=2', method: 'POST',
   country: 'NZ', cookies: 'a=1; b=2', headers: 'Accept-Language: en-NZ', files: '/index.html\n/a.html',
-  headersfile: '/*\n  X-Frame-Options: DENY', toml: '1', 'html-none': '',
+  headersfile: '/*\n  X-Frame-Options: DENY', toml: '1', tomlfile: '', roles: 'admin', 'html-handling': 'auto', 'not-found': '404-page',
 };
 
 test('a link gives back the same form, including non-English text', () => {
   const text = encodeShare(state);
   assert.match(text, /^[A-Za-z0-9_-]+$/);
-  const { 'html-none': _empty, ...filled } = state;
+  const { tomlfile: _empty, ...filled } = state;
   assert.deepEqual(decodeShare(text), filled);
 });
 
@@ -36,4 +36,9 @@ test('only known text fields are taken from a link', () => {
   const got = decodeShare(pack({ v: 1, platform: 'vercel', rules: '{}', url: 5, files: ['/a'], onload: 'x', __proto__: { a: 1 } }));
   assert.deepEqual(got, { platform: 'vercel', rules: '{}' });
   assert.ok(Object.keys(got!).every((key) => key === 'platform' || (SHARE_FIELDS as readonly string[]).includes(key)));
+});
+
+test('a link made before the Workers settings were added still opens', () => {
+  const old = btoa(JSON.stringify({ v: 1, platform: 'cloudflare', rules: '/a /b', 'html-none': '1' })).replace(/=+$/, '');
+  assert.deepEqual(decodeShare(old), { platform: 'cloudflare', rules: '/a /b', 'html-handling': 'none' });
 });

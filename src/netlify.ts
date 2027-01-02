@@ -4,8 +4,8 @@ import type {
 import { DOCS } from './docs.ts';
 import { check, escapeRegex, explainPathMiss, getHeader, isAbsolute, normaliseFiles, safeDecode } from './util.ts';
 
-/** Codes described in the redirect options page. */
-const DOCUMENTED_STATUS = new Set([200, 301, 302, 404]);
+/** Codes described in the redirect options page, and 401 from the page on roles. */
+const DOCUMENTED_STATUS = new Set([200, 301, 302, 401, 404]);
 
 /** Parse a Netlify `_redirects` file: from [query...] to [status[!]] [conditions...] */
 export function parseNetlify(text: string): RuleSet {
@@ -109,7 +109,7 @@ export function buildRule(r: RawRule, report: Report): Rule | undefined {
     if (name === 'country' && values.length) conditions.push({ type: 'country', values });
     else if (name === 'language' && values.length) conditions.push({ type: 'language', values });
     else if (name === 'cookie' && values.length) conditions.push({ type: 'cookie-any', names: values });
-    else if (name === 'role') unsupported = 'Role conditions need a signed token (JWT), which edgetrace does not read.';
+    else if (name === 'role' && values.length) conditions.push({ type: 'role', values });
     else if (name === 'sign' || name === 'signed') report('info', 'signed', 'Signing does not change matching and is not simulated.', DOCS.nlRewrites);
     else unsupported = `edgetrace does not know the condition "${text}".`;
   }
@@ -234,6 +234,11 @@ function failReason(condition: Condition, req: HopRequest, captures: Record<stri
       }
       return `Needs one of these cookies: ${condition.names.join(', ')}.`;
     }
+    case 'role': {
+      const roles = req.roles ?? [];
+      if (condition.values.some((v) => roles.includes(v))) return undefined;
+      return `Needs the role ${condition.values.join(' or ')}, but the visitor ${roles.length ? `has ${roles.join(', ')}` : 'has no role'}.`;
+    }
     default:
       return 'Condition is not a Netlify condition.';
   }
@@ -256,6 +261,8 @@ export function decideNetlify(set: RuleSet, req: HopRequest, options: TraceOptio
   let decidedBy = '';
   const base = { checks, headers: {}, notes, external: false };
   const file = files && shadowingFile(pathname, files);
+  /** A rule that only lets some roles in, and turned this visitor away. */
+  let denied: Rule | undefined;
 
   for (const rule of set.rules) {
     if (rule.sourceOrigin) {
@@ -280,6 +287,9 @@ export function decideNetlify(set: RuleSet, req: HopRequest, options: TraceOptio
     const failed = rule.conditions.map((c) => failReason(c, req, values, conditionNotes)).find(Boolean);
     if (failed) {
       checks.push(check(rule, 'near', `The path matches, but a condition does not. ${failed}`));
+      // Without "!" an existing file wins over the rule, so the rule guards nothing.
+      const onlyRole = rule.conditions.every((c) => c.type === 'role' || !failReason(c, req, { ...values }, []));
+      if (!decision && onlyRole && (rule.force || !file)) denied ??= rule;
       continue;
     }
     if (decision) {
@@ -296,7 +306,9 @@ export function decideNetlify(set: RuleSet, req: HopRequest, options: TraceOptio
 
     const target = new URL(fill(rule.destination, values), req.url);
     const external = target.origin !== req.url.origin;
-    if (rule.status === 200 && !external && samePath(target.pathname, pathname)) {
+    // A role rule may point at its own path: that is how the docs let a role in.
+    const guard = rule.conditions.some((c) => c.type === 'role');
+    if (rule.status === 200 && !external && !guard && samePath(target.pathname, pathname)) {
       checks.push(check(rule, 'near', 'Matches, but it would rewrite the path to itself. Netlify ignores such rules.'));
       continue;
     }
@@ -309,6 +321,13 @@ export function decideNetlify(set: RuleSet, req: HopRequest, options: TraceOptio
     }
     decidedBy = rule.where;
     notes.push(...conditionNotes);
+    if (file && !rule.force && denied) {
+      const why = `${denied.where} keeps this visitor out, this rule also matches, and the file ${file} exists. The docs do not say which of them wins. Add "!" to the status (${rule.status}!) to make it clear.`;
+      checks.push(check(rule, 'unsupported', why));
+      notes.push(`Not supported: ${why}`);
+      decision = { ...base, action: 'unsupported', rule: rule.where, status: null };
+      continue;
+    }
     if (file && !rule.force) {
       checks.push(check(rule, 'near', `Matches, but the file ${file} exists and wins. Add "!" to the status (${rule.status}!) to apply the rule anyway.`));
       decision = { ...base, action: 'pass-through', rule: undefined, status: 200, target: file };
@@ -332,10 +351,15 @@ export function decideNetlify(set: RuleSet, req: HopRequest, options: TraceOptio
         notes.push('Other rules are not checked for the rewritten path. The Netlify docs do not say whether they would be.');
         if (files && !shadowingFile(target.pathname, files)) notes.push(`"${target.pathname}" is not in the list of files.`);
       }
+      if (rule.status === 401) notes.push('The docs show 401 rules as the way to send people to a login page. edgetrace shows the page served with status 401, at the address that was asked for.');
       decision = { ...base, action: 'rewrite', rule: rule.where, status: rule.status, external, target: external ? target.href : target.pathname + target.search };
     }
   }
   if (decision) return decision;
+  if (denied) {
+    notes.push(`Only visitors with the right role may open this path (${denied.where}). Everyone else gets a 404 page, unless a later rule sends them somewhere, such as a login page.`);
+    return { ...base, action: 'pass-through', status: 404, target: files?.has('/404.html') ? '/404.html' : pathname };
+  }
   if (!files) notes.push('No rule matched, so the deployed files answer. List them to see which one.');
   else if (!file) notes.push(files.has('/404.html') ? 'No rule or file matches. Netlify shows /404.html.' : `No rule or file matches "${pathname}".`);
   return { ...base, action: 'pass-through', status: files ? (file ? 200 : 404) : null, target: file ?? (files?.has('/404.html') ? '/404.html' : pathname) };

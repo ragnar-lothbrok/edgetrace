@@ -1,0 +1,4 @@
+{
+  "bulkRedirectsPath": "./redirects.csv",
+  "redirects": [{ "source": "/docs/:path*", "destination": "/help/:path*", "permanent": true }]
+}

@@ -3,13 +3,26 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>edgetrace test file format</title>
-  <meta name="description" content="The JSON file that edgetrace test reads: fields, expectations, defaults and a CI example.">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Redirect tests in CI: JSON test file format | edgetrace</title>
+  <meta name="description" content="Write redirect tests as a JSON file and fail the build when a rule breaks. Every field, its default, and a GitHub Actions example.">
+  <link rel="canonical" href="https://ragnar-lothbrok.github.io/edgetrace/docs/test-file.html">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="edgetrace">
+  <meta property="og:title" content="Redirect tests in CI: JSON test file format | edgetrace">
+  <meta property="og:description" content="Write redirect tests as a JSON file and fail the build when a rule breaks. Every field, its default, and a GitHub Actions example.">
+  <meta property="og:url" content="https://ragnar-lothbrok.github.io/edgetrace/docs/test-file.html">
+  <meta property="og:image" content="https://ragnar-lothbrok.github.io/edgetrace/docs/images/social.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="A signal board: /blog/faq redirects with 301 to /journal/faq, with one lever for each rule">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%2311221b'/%3E%3Cpath d='M0 23h32' stroke='%235f776a' stroke-width='4'/%3E%3Cpath d='M0 23h8c8 0 8-14 16-14h8' fill='none' stroke='%235fe391' stroke-width='5'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="theme.css">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <nav class="top" aria-label="Docs"><div><strong>edgetrace</strong><a href="index.html">Overview</a><a href="cli.html">Command line</a><a href="test-file.html" aria-current="page">Test file</a><a href="platforms.html">Platforms</a><a href="api.html">Library</a><a href="../">Open the tool</a><a href="https://github.com/ragnar-lothbrok/edgetrace">Source</a></div></nav>
+  <header class="sign"><a class="brand" href="../">edgetrace</a><nav aria-label="Docs"><a href="index.html">Overview</a><a href="cli.html">Command line</a><a href="test-file.html" aria-current="page">Test file</a><a href="platforms.html">Platforms</a><a href="api.html">Library</a><a href="../">Open the tool</a><a href="https://github.com/ragnar-lothbrok/edgetrace">Source</a></nav><label class="shift"><input type="checkbox" id="shift" role="switch" autocomplete="off"> Light or dark</label></header>
   <main>
 <h1>Test file</h1>
 <p class="lead">A JSON file that names a rules file and lists requests with the outcome you expect. <code>edgetrace test</code> runs it and exits with 1 when a case fails.</p>
@@ -35,10 +48,10 @@ ok   home page in New Zealand
 2 passed, 0 failed</code></pre>
 
 <h2>File fields</h2>
-<div class="table"><table><thead><tr><th>Field</th><th>Required</th><th>Default</th><th>Meaning</th></tr></thead><tbody><tr><td><code>platform</code></td><td>yes</td><td></td><td><code>cloudflare</code>, <code>netlify</code> or <code>vercel</code>.</td></tr><tr><td><code>rules</code></td><td>yes</td><td></td><td>Path of the rules file, relative to the test file. A name that ends in <code>.toml</code> is read as a <code>netlify.toml</code>.</td></tr><tr><td><code>headersFile</code></td><td>no</td><td>none</td><td>Path of a <code>_headers</code> file, relative to the test file. Cloudflare and Netlify only.</td></tr><tr><td><code>tests</code></td><td>yes</td><td></td><td>A non-empty list of cases.</td></tr><tr><td><code>files</code></td><td>no</td><td>not known</td><td>Paths of the deployed files, such as <code>/index.html</code>. A file can win over a rule, so this makes results exact.</td></tr><tr><td><code>hosts</code></td><td>no</td><td>none</td><td>Other hosts served by the same rules. Redirects to them are followed.</td></tr><tr><td><code>htmlHandling</code></td><td>no</td><td><code>"auto"</code></td><td>Cloudflare Workers <code>html_handling</code>: <code>"auto"</code> or <code>"none"</code>.</td></tr><tr><td><code>maxRedirects</code></td><td>no</td><td>20</td><td>Redirects to follow before giving up with <code>too-many-redirects</code>.</td></tr><tr><td><code>longChain</code></td><td>no</td><td>2</td><td>Warn when a request goes through more redirects than this.</td></tr><tr><td><code>$schema</code></td><td>no</td><td></td><td>Ignored by edgetrace. Lets an editor check the file.</td></tr></tbody></table></div>
+<div class="table"><table><thead><tr><th>Field</th><th>Required</th><th>Default</th><th>Meaning</th></tr></thead><tbody><tr><td><code>platform</code></td><td>yes</td><td></td><td><code>cloudflare</code>, <code>netlify</code> or <code>vercel</code>.</td></tr><tr><td><code>rules</code></td><td>yes</td><td></td><td>Path of the rules file, relative to the test file. A name that ends in <code>.toml</code> is read as a <code>netlify.toml</code>.</td></tr><tr><td><code>headersFile</code></td><td>no</td><td>none</td><td>Path of a <code>_headers</code> file, relative to the test file. Cloudflare and Netlify only.</td></tr><tr><td><code>netlifyToml</code></td><td>no</td><td>none</td><td>Path of a <code>netlify.toml</code> used next to a <code>_redirects</code> file, relative to the test file. Its rules come after the ones in <code>_redirects</code>. Netlify only.</td></tr><tr><td><code>tests</code></td><td>yes</td><td></td><td>A non-empty list of cases.</td></tr><tr><td><code>files</code></td><td>no</td><td>not known</td><td>Paths of the deployed files, such as <code>/index.html</code>. A file can win over a rule, so this makes results exact.</td></tr><tr><td><code>hosts</code></td><td>no</td><td>none</td><td>Other hosts served by the same rules. Redirects to them are followed.</td></tr><tr><td><code>htmlHandling</code></td><td>no</td><td><code>"auto"</code></td><td><code>"auto"</code> is Cloudflare Pages. For Workers, the value of <code>html_handling</code>: <code>"auto-trailing-slash"</code>, <code>"force-trailing-slash"</code>, <code>"drop-trailing-slash"</code> or <code>"none"</code>. Cloudflare only.</td></tr><tr><td><code>notFoundHandling</code></td><td>no</td><td>none</td><td>For Workers, the value of <code>not_found_handling</code>: <code>"none"</code>, <code>"404-page"</code> or <code>"single-page-application"</code>. Setting it means Workers, not Pages. Cloudflare only.</td></tr><tr><td><code>maxRedirects</code></td><td>no</td><td>20</td><td>Redirects to follow before giving up with <code>too-many-redirects</code>.</td></tr><tr><td><code>longChain</code></td><td>no</td><td>2</td><td>Warn when a request goes through more redirects than this.</td></tr><tr><td><code>$schema</code></td><td>no</td><td></td><td>Ignored by edgetrace. Lets an editor check the file.</td></tr></tbody></table></div>
 
 <h2>Case fields</h2>
-<div class="table"><table><thead><tr><th>Field</th><th>Required</th><th>Meaning</th></tr></thead><tbody><tr><td><code>url</code></td><td>yes</td><td>A path such as <code>/blog/faq?x=1</code>, or a full URL. A path is traced on <code>https://example.com</code>.</td></tr><tr><td><code>expect</code></td><td>yes</td><td>What should happen. It needs at least one field, so that a case cannot pass by saying nothing.</td></tr><tr><td><code>name</code></td><td>no</td><td>Shown in the report. Defaults to the method and URL.</td></tr><tr><td><code>method</code></td><td>no</td><td>Request method. Default <code>GET</code>.</td></tr><tr><td><code>headers</code></td><td>no</td><td>Request headers, as an object.</td></tr><tr><td><code>cookies</code></td><td>no</td><td>Cookies, as an object.</td></tr><tr><td><code>country</code></td><td>no</td><td>The visitor's two-letter country code.</td></tr></tbody></table></div>
+<div class="table"><table><thead><tr><th>Field</th><th>Required</th><th>Meaning</th></tr></thead><tbody><tr><td><code>url</code></td><td>yes</td><td>A path such as <code>/blog/faq?x=1</code>, or a full URL. A path is traced on <code>https://example.com</code>.</td></tr><tr><td><code>expect</code></td><td>yes</td><td>What should happen. It needs at least one field, so that a case cannot pass by saying nothing.</td></tr><tr><td><code>name</code></td><td>no</td><td>Shown in the report. Defaults to the method and URL.</td></tr><tr><td><code>method</code></td><td>no</td><td>Request method. Default <code>GET</code>.</td></tr><tr><td><code>headers</code></td><td>no</td><td>Request headers, as an object.</td></tr><tr><td><code>cookies</code></td><td>no</td><td>Cookies, as an object.</td></tr><tr><td><code>country</code></td><td>no</td><td>The visitor's two-letter country code.</td></tr><tr><td><code>roles</code></td><td>no</td><td>A list of roles the visitor has, for rules with a <code>Role</code> condition. Leave it out for a visitor who is not logged in. Netlify only.</td></tr></tbody></table></div>
 
 <h2>What you can expect</h2>
 <p>Only the fields you list are compared.</p>
@@ -56,7 +69,7 @@ ok   home page in New Zealand
   ]
 }</code></pre>
 <h2>Starting from a list of URLs</h2>
-<p>You do not have to write the first test file by hand. <code>edgetrace list</code> with <code>--write-tests</code> traces a list of URLs and saves one test for each, expecting what the rules do today. See the <a href="cli.html">command line page</a>.</p>
+<p>You do not have to write the first test file by hand. On the <a href="../">web page</a>, paste your URLs and press "Save as a test file". <code>edgetrace list</code> with <code>--write-tests</code> traces a list of URLs and saves one test for each, expecting what the rules do today. See the <a href="cli.html">command line page</a>.</p>
 
 <h2>Rules that protect you from a false pass</h2>
 <ul>
@@ -85,8 +98,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: npx --yes github:ragnar-lothbrok/edgetrace#v0.1.0 test redirects.test.json</code></pre>
-<p>The repository's <code>examples</code> folder has a complete rules file and test file for each platform, and one for a <code>netlify.toml</code>.</p>
+      - run: npx --yes github:ragnar-lothbrok/edgetrace test redirects.test.json</code></pre>
+<p>Or use the Action, which takes one or more test files, one per line:</p>
+<pre><code>      - uses: ragnar-lothbrok/edgetrace@main
+        with:
+          tests: redirects.test.json
+          strict: true</code></pre>
+<p>The repository's <code>examples</code> folder has a complete rules file and test file for each platform, one for a <code>netlify.toml</code>, one for a site with both Netlify files, one for Vercel bulk redirects, and one for the Cloudflare Workers settings. The Netlify one has a visitor with a role.</p>
   </main>
   <footer>edgetrace is MIT licensed and is not affiliated with Cloudflare, Netlify or Vercel.</footer>
 </body>

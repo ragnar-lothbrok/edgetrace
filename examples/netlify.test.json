@@ -8,6 +8,8 @@
     { "name": "old product link", "url": "/store?id=42", "expect": { "status": 301, "rule": "line 6" } },
     { "name": "blog posts moved", "url": "/blog/2024/hello", "expect": { "location": "/journal/2024/hello", "redirects": 1, "finalStatus": 200 } },
     { "name": "API is proxied", "url": "/api/v1/items", "expect": { "outcome": "rewrite", "target": "https://api.example.com/v1/items" } },
-    { "name": "real files win over the app", "url": "/robots.txt", "expect": { "outcome": "pass-through", "target": "/robots.txt" } }
+    { "name": "real files win over the app", "url": "/robots.txt", "expect": { "outcome": "pass-through", "target": "/robots.txt" } },
+    { "name": "admins get in", "url": "/admin/users", "roles": ["admin"], "expect": { "status": 200, "target": "/admin/users" } },
+    { "name": "others see the login page", "url": "/admin/users", "expect": { "status": 401, "target": "/login" } }
   ]
 }

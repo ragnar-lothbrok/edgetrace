@@ -3,20 +3,61 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>edgetrace: test redirect rules</title>
-  <meta name="description" content="Paste a _redirects, netlify.toml or vercel.json file, describe a request, and see which rule handles it and why.">
+  <title>Test _redirects, netlify.toml and vercel.json | edgetrace</title>
+  <meta name="description" content="Paste Netlify, Cloudflare or Vercel redirect rules, enter a URL, and see which rule fires, where it leads and why the others did not.">
+  <link rel="canonical" href="https://ragnar-lothbrok.github.io/edgetrace/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="edgetrace">
+  <meta property="og:title" content="Test _redirects, netlify.toml and vercel.json | edgetrace">
+  <meta property="og:description" content="Paste Netlify, Cloudflare or Vercel redirect rules, enter a URL, and see which rule fires, where it leads and why the others did not.">
+  <meta property="og:url" content="https://ragnar-lothbrok.github.io/edgetrace/">
+  <meta property="og:image" content="https://ragnar-lothbrok.github.io/edgetrace/docs/images/social.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="A signal board: /blog/faq redirects with 301 to /journal/faq, with one lever for each rule">
+  <meta name="twitter:card" content="summary_large_image">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2 12h5V4h7M11 1l3 3-3 3' fill='none' stroke='%230b6e5f' stroke-width='2'/%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%2311221b'/%3E%3Cpath d='M0 23h32' stroke='%235f776a' stroke-width='4'/%3E%3Cpath d='M0 23h8c8 0 8-14 16-14h8' fill='none' stroke='%235fe391' stroke-width='5'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="docs/theme.css">
   <link rel="stylesheet" href="style.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  "name": "edgetrace",
+  "url": "https://ragnar-lothbrok.github.io/edgetrace/",
+  "description": "Paste Netlify, Cloudflare or Vercel redirect rules, enter a URL, and see which rule fires, where it leads and why the others did not.",
+  "applicationCategory": "DeveloperApplication",
+  "operatingSystem": "Any",
+  "browserRequirements": "Requires JavaScript",
+  "isAccessibleForFree": true,
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+  },
+  "license": "https://opensource.org/license/mit",
+  "image": "https://ragnar-lothbrok.github.io/edgetrace/docs/images/social.png"
+}
+  </script>
 </head>
 <body>
   <header>
-    <h1>edgetrace</h1>
-    <p>Paste your redirect rules, describe a request, and see which rule handles it and why. Nothing leaves this page.</p>
-    <nav><a href="docs/">Docs</a> <a href="https://github.com/ragnar-lothbrok/edgetrace">Source and command line</a></nav>
+    <div class="sign">
+      <a class="brand" href="./">edgetrace</a>
+      <nav aria-label="Site"><a href="docs/">Docs</a><a href="docs/cli.html">Command line</a><a href="https://github.com/ragnar-lothbrok/edgetrace">Source</a></nav>
+      <label class="shift"><input type="checkbox" id="shift" role="switch" autocomplete="off"> Light or dark</label>
+    </div>
+    <div class="intro">
+      <h1>See which redirect rule handles a URL, and why</h1>
+      <p>Paste your Netlify, Cloudflare or Vercel rules and ask for a URL. Nothing leaves this page.</p>
+    </div>
   </header>
   <main>
+    <section class="board" id="board" aria-label="Result"><div id="verdict" role="status"></div><div id="route"></div></section>
+    <div class="work">
     <form id="form" autocomplete="off">
+      <h2>Request and rules</h2>
       <fieldset class="platforms">
         <legend>Platform</legend>
         <label><input type="radio" name="platform" value="cloudflare"> Cloudflare</label>
@@ -24,32 +65,63 @@
         <label><input type="radio" name="platform" value="vercel"> Vercel</label>
       </fieldset>
 
-      <label class="check" id="toml-row" hidden><input type="checkbox" id="toml"> These rules are a <code>netlify.toml</code> file</label>
-
-      <label for="rules" id="rules-label">Rules</label>
-      <textarea id="rules" rows="11" spellcheck="false" wrap="off"></textarea>
-
       <div class="row url">
         <div><label for="method">Method</label>
           <select id="method"><option>GET</option><option>HEAD</option><option>POST</option><option>PUT</option><option>DELETE</option></select></div>
         <div><label for="url">URL or path</label><input id="url" spellcheck="false" autocapitalize="off"></div>
       </div>
+      <label class="check" id="toml-row" hidden><input type="checkbox" id="toml"> These rules are a <code>netlify.toml</code> file</label>
+
+      <div class="file-row"><label for="rules" id="rules-label">Rules</label>
+        <label class="open">Open a file<input type="file" id="open" accept=".toml,.json,.txt,*/*"></label></div>
+      <p class="help bad-text" id="open-status" role="status"></p>
+      <textarea id="rules" rows="11" spellcheck="false" wrap="off"></textarea>
+
       <div class="row">
         <div><label for="country">Country code</label><input id="country" maxlength="2" placeholder="IN" autocapitalize="characters"></div>
         <div><label for="cookies">Cookies</label><input id="cookies" spellcheck="false" autocapitalize="off" placeholder="name=value; other=1"></div>
       </div>
+      <div id="roles-row" hidden><label for="roles">Roles of the visitor</label><input id="roles" spellcheck="false" autocapitalize="off" placeholder="admin, editor" aria-describedby="roles-help">
+        <p class="help" id="roles-help">Only for rules with a <code>Role</code> condition. Leave empty for a visitor who is not logged in.</p></div>
       <label for="headers">Headers, one per line</label>
       <textarea id="headers" rows="2" spellcheck="false" placeholder="Accept-Language: en-US"></textarea>
       <label for="files">Deployed files, one per line</label>
       <textarea id="files" rows="3" spellcheck="false" placeholder="/index.html" aria-describedby="files-help"></textarea>
       <p class="help" id="files-help">Optional. A file can win over a rule, so listing them makes the trace more exact.</p>
+      <details id="tomlfile-row" hidden>
+        <summary>A netlify.toml next to it</summary>
+        <label for="tomlfile"><code>netlify.toml</code></label>
+        <textarea id="tomlfile" rows="6" spellcheck="false" wrap="off" placeholder="[[redirects]]&#10;  from = &quot;/old&quot;&#10;  to = &quot;/new&quot;" aria-describedby="tomlfile-help"></textarea>
+        <p class="help" id="tomlfile-help">Optional. For a site that has both files. Netlify applies the <code>_redirects</code> rules first.</p>
+      </details>
+      <details id="bulk-row" hidden>
+        <summary>Bulk redirects file</summary>
+        <label for="bulk">CSV, JSON or JSONL</label>
+        <textarea id="bulk" rows="6" spellcheck="false" wrap="off" placeholder="source,destination,permanent&#10;/old-blog,/blog,true" aria-describedby="bulk-help"></textarea>
+        <p class="help" id="bulk-help">Optional. The file that <code>bulkRedirectsPath</code> points to. Vercel checks it before every other rule.</p>
+      </details>
       <details id="headersfile-row">
         <summary>Headers file</summary>
         <label for="headersfile"><code>_headers</code></label>
         <textarea id="headersfile" rows="6" spellcheck="false" wrap="off" placeholder="/*&#10;  X-Frame-Options: DENY" aria-describedby="headersfile-help"></textarea>
         <p class="help" id="headersfile-help">Optional. The trace then shows which response headers each step gets.</p>
       </details>
-      <label class="check" id="html-row" hidden><input type="checkbox" id="html-none"> Workers with <code>html_handling</code> set to <code>none</code></label>
+      <div class="row even" id="html-row" hidden>
+        <div><label for="html-handling">HTML files</label>
+          <select id="html-handling">
+            <option value="auto">Pages</option>
+            <option value="auto-trailing-slash">Workers: auto-trailing-slash</option>
+            <option value="force-trailing-slash">Workers: force-trailing-slash</option>
+            <option value="drop-trailing-slash">Workers: drop-trailing-slash</option>
+            <option value="none">Workers: none</option>
+          </select></div>
+        <div><label for="not-found">Nothing found (Workers)</label>
+          <select id="not-found">
+            <option value="">Not set</option>
+            <option>404-page</option>
+            <option>single-page-application</option>
+          </select></div>
+      </div>
       <div class="share">
         <button type="button" id="share">Copy a link to this trace</button>
         <span id="share-status" role="status"></span>
@@ -57,8 +129,57 @@
         <p class="help">The link holds your rules and request in the part after the #, which browsers do not send to a server. Anyone you give the link to can read them.</p>
       </div>
     </form>
-    <section aria-label="Trace"><div id="verdict" role="status"></div><div id="output"></div></section>
+    <section aria-label="Steps"><div id="output"></div></section>
+    </div>
+
+    <section class="many" aria-labelledby="many-title">
+      <div>
+        <h2 id="many-title">Check many URLs at once</h2>
+        <label for="urls">URLs or paths, one per line, or a sitemap</label>
+        <textarea id="urls" rows="7" spellcheck="false" wrap="off" aria-describedby="urls-help"></textarea>
+        <p class="help" id="urls-help">They use the rules and the visitor from the form above.</p>
+        <div class="buttons">
+          <button type="button" id="keep" class="second">Keep as the old version</button>
+          <button type="button" id="save" class="second">Save as a test file</button>
+        </div>
+        <p class="help" id="many-status" role="status">Keep the rules as they are now, then edit them: the table shows what your change does to each URL.</p>
+      </div>
+      <div id="table"></div>
+    </section>
+
+    <section class="guide" aria-label="About edgetrace">
+      <div>
+        <h2>What it does</h2>
+        <p>edgetrace is a redirect tester for static sites. It reads a <code>_redirects</code>, <code>netlify.toml</code> or <code>vercel.json</code> file, follows one made-up request through the rules, and shows every redirect, rewrite and status code on the way to the final page.</p>
+        <p>It is for people who look after old links, move a site between hosts, or want to know what a new rule will do before they deploy it.</p>
+      </div>
+      <div>
+        <h2>How to use it</h2>
+        <ol>
+          <li>Choose the platform your site runs on.</li>
+          <li>Type the URL or path a visitor asks for.</li>
+          <li>Paste your rules file. Add deployed files, a country, cookies or roles if your rules depend on them.</li>
+          <li>Read the board from left to right, and select a lever to see why that rule was used or not.</li>
+          <li>Check your whole list of old links in the table, and keep the old version of your rules to see what an edit changes.</li>
+          <li>Copy a link to show the same trace to someone else, or <a href="docs/test-file.html">turn it into a test</a> that runs in CI.</li>
+        </ol>
+      </div>
+      <div class="faq">
+        <h2>Questions people ask</h2>
+        <div><h3>Why is my Netlify redirect not working?</h3>
+          <p>Most often an earlier rule matches first, or a file exists at that path. Netlify serves the file unless the status ends in <code>!</code>, as in <code>301!</code>. List your files in the form to see this happen.</p></div>
+        <div><h3>Why does my Cloudflare redirect loop?</h3>
+          <p>Cloudflare Pages removes <code>.html</code> from addresses. A rule such as <code>/about /about.html 301</code> sends visitors to a page that sends them straight back. Remove the rule: <code>/about</code> already works.</p></div>
+        <div><h3>Does the order of redirect rules matter?</h3>
+          <p>Yes. The first rule that matches wins, so put specific paths above wildcards such as <code>/blog/*</code>. A rule that can never be reached gets a white lever.</p></div>
+        <div><h3>What is the difference between a redirect and a rewrite?</h3>
+          <p>A redirect (301, 302, 307 or 308) sends the browser to a new address. A rewrite (200) shows other content while the address stays the same.</p></div>
+        <div><h3>Are my rules uploaded anywhere?</h3>
+          <p>No. Everything runs in your browser. A link you copy keeps the rules after the <code>#</code>, a part that browsers do not send to a server.</p></div>
+      </div>
+    </section>
   </main>
+  <footer>edgetrace is free, open source under the MIT licence, and not affiliated with Cloudflare, Netlify or Vercel. It is a model of their documented rules, so check important ones on a preview deploy.</footer>
   <script type="module" src="main.js"></script>
 </body>
 </html>

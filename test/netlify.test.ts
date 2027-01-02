@@ -133,7 +133,6 @@ test('proxy to another service', () => {
 });
 
 test('unsupported rules say so instead of guessing', () => {
-  assert.equal(run('/admin/* /admin/:splat 200! Role=admin', '/admin/x').outcome, 'unsupported');
   assert.equal(run('/a /b 307', '/a').outcome, 'unsupported');
   assert.equal(run('/a /b 410', '/a').outcome, 'unsupported');
   assert.equal(run('/a /b 302 Planet=mars', '/a').outcome, 'unsupported');
@@ -142,4 +141,13 @@ test('unsupported rules say so instead of guessing', () => {
 
 test('bad lines are reported', () => {
   assert.deepEqual(codes('/a\n/a b 301\n/* /c Country=us\n/.netlify/x /y'), ['bad-line', 'bad-line', 'bad-status', 'reserved-path']);
+});
+
+test('the short form, and lines that leave something out', () => {
+  assert.equal(first('/app/* 200', '/app/x').action, 'pass-through');
+  assert.deepEqual(codes('/app 200\n/app/* 301'), ['bad-line', 'bad-line']);
+  assert.deepEqual(codes('/a =x /b 301'), ['bad-query']);
+  assert.deepEqual(codes('a /b 301'), ['bad-source']);
+  assert.deepEqual(codes('/café /b 301'), ['not-encoded']);
+  assert.deepEqual(codes('/a https://x.example/ 200 Signed=KEY'), ['signed']);
 });

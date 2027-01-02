@@ -1,5 +1,5 @@
 import type { MockRequest, Outcome, Platform, RuleSet, TraceOptions, TraceResult } from './types.ts';
-import { OUTCOMES } from './types.ts';
+import { HTML_HANDLING, NOT_FOUND_HANDLING, OUTCOMES } from './types.ts';
 import { trace } from './trace.ts';
 
 export interface Expectation {
@@ -31,6 +31,8 @@ export interface TestFile extends TraceOptions {
   rules: string;
   /** Path of a `_headers` file, relative to the test file. Cloudflare and Netlify. */
   headersFile?: string;
+  /** Path of a netlify.toml that is used next to a `_redirects` file, relative to the test file. */
+  netlifyToml?: string;
   tests: TestCase[];
 }
 
@@ -47,8 +49,8 @@ export interface TestReport {
   cases: CaseReport[];
 }
 
-export const FILE_KEYS = ['$schema', 'platform', 'rules', 'headersFile', 'files', 'hosts', 'htmlHandling', 'maxRedirects', 'longChain', 'tests'];
-export const CASE_KEYS = ['name', 'url', 'method', 'headers', 'cookies', 'country', 'expect'];
+export const FILE_KEYS = ['$schema', 'platform', 'rules', 'headersFile', 'netlifyToml', 'files', 'hosts', 'htmlHandling', 'notFoundHandling', 'maxRedirects', 'longChain', 'tests'];
+export const CASE_KEYS = ['name', 'url', 'method', 'headers', 'cookies', 'country', 'roles', 'expect'];
 export const EXPECT_KEYS = ['outcome', 'status', 'location', 'rule', 'finalUrl', 'finalStatus', 'target', 'redirects', 'headers'];
 
 /** Check the shape of a test file, so that a typo fails instead of passing quietly. */
@@ -66,12 +68,18 @@ export function validateTestFile(data: unknown): TestFile {
   known(file, FILE_KEYS, 'the file');
   if (typeof file.platform !== 'string') fail('"platform" is missing.');
   if (typeof file.rules !== 'string') fail('"rules" is missing.');
-  if (file.headersFile !== undefined && typeof file.headersFile !== 'string') fail('"headersFile" must be a path.');
+  for (const key of ['headersFile', 'netlifyToml']) if (file[key] !== undefined && typeof file[key] !== 'string') fail(`"${key}" must be a path.`);
+  const oneOf = (key: string, allowed: readonly string[]) => {
+    if (file[key] !== undefined && !allowed.includes(file[key] as string)) fail(`"${key}" is "${String(file[key])}". Use ${allowed.join(', ')}.`);
+  };
+  oneOf('htmlHandling', HTML_HANDLING);
+  oneOf('notFoundHandling', NOT_FOUND_HANDLING);
   if (!Array.isArray(file.tests) || !file.tests.length) return fail('"tests" must be a non-empty list.');
   file.tests.forEach((t: unknown, i) => {
     const test = object(t, `tests[${i}]`);
     known(test, CASE_KEYS, `tests[${i}]`);
     if (typeof test.url !== 'string') fail(`tests[${i}] has no "url".`);
+    if (test.roles !== undefined && !(Array.isArray(test.roles) && test.roles.every((r) => typeof r === 'string'))) fail(`tests[${i}].roles must be a list of names.`);
     const expect = object(test.expect, `tests[${i}].expect`);
     known(expect, EXPECT_KEYS, `tests[${i}].expect`);
     if (!Object.keys(expect).length) fail(`tests[${i}].expect is empty, so it would always pass.`);

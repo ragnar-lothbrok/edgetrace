@@ -1,0 +1,9 @@
+# Used next to the _redirects file. Netlify applies the rules in that file first.
+[[redirects]]
+  from = "/news/*"
+  to = "/blog/:splat"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Frame-Options = "DENY"

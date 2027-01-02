@@ -52,11 +52,11 @@ test('README test file passes with the rules shown next to it', () => {
 });
 
 test('exit codes in the README', () => {
-  const files = { loop: '/a /b\n/b /a\n', role: '/a /b 200! Role=admin\n', bad: '/a\n', ok: '/a /b\n' };
+  const files = { loop: '/a /b\n/b /a\n', odd: '/a /b 307\n', bad: '/a\n', ok: '/a /b\n' };
   const status = (...args: string[]) => run(files, ...args, '-p', 'netlify').status;
   assert.equal(status('trace', 'ok', '/a'), 0);
   assert.equal(status('trace', 'loop', '/a'), 1);
-  assert.equal(status('trace', 'role', '/a'), 1);
+  assert.equal(status('trace', 'odd', '/a'), 1);
   assert.equal(status('check', 'ok'), 0);
   assert.equal(status('check', 'bad'), 1);
   assert.equal(status('trace', 'missing', '/a'), 2);
@@ -97,4 +97,24 @@ test('README examples for netlify.toml, headers and URL lists print what they sh
   const list = inRepo('### A list of URLs');
   assert.equal(list.status, 0, list.stderr);
   assert.equal(list.stdout, output('### A list of URLs'));
+});
+
+test('README commands for both Netlify files and for roles', () => {
+  const trace = (after: string) => {
+    const args = /edgetrace (.*)/.exec(block(after, 'sh'))![1]!.split(' ');
+    const result = spawnSync(process.execPath, [join(root, 'src/cli.ts'), ...args, '--json'], { cwd: root, encoding: 'utf8' });
+    return JSON.parse(result.stdout);
+  };
+  const both = trace('add the other with `--netlify-toml`');
+  assert.deepEqual([both.finalUrl, both.redirects], ['https://example.com/journal/today', 2]);
+  assert.equal(trace('Say which roles a visitor has').finalStatus, 200);
+});
+
+test('README: the comparison of old and new rules prints what it says', () => {
+  const args = /edgetrace (.*)/.exec(block('compare the two versions of the file', 'sh'))![1]!.split(' ');
+  const result = spawnSync(process.execPath, [join(root, 'src/cli.ts'), ...args], { cwd: root, encoding: 'utf8' });
+  assert.equal(result.status, 1);
+  const out = result.stdout.slice(result.stdout.indexOf('BROKEN')).trim();
+  assert.equal(block('It prints only what changes').trim(), out);
+  assert.ok(readFileSync(join(root, 'docs/cli.html'), 'utf8').includes(out));
 });

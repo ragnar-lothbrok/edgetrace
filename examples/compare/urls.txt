@@ -1,0 +1,5 @@
+# Old links that must keep working
+/news/today
+/shop
+/help
+/contact

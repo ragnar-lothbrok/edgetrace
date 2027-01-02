@@ -1,8 +1,25 @@
 {
   "name": "edgetrace",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "Trace how Cloudflare, Netlify and Vercel redirect and rewrite rules handle a request",
+  "description": "Redirect tester for Netlify, Cloudflare and Vercel: see which _redirects, netlify.toml or vercel.json rule handles a URL, and why",
+  "keywords": [
+    "redirects",
+    "redirect-checker",
+    "redirect-tester",
+    "_redirects",
+    "netlify",
+    "netlify-toml",
+    "cloudflare-pages",
+    "cloudflare-workers",
+    "vercel",
+    "vercel-json",
+    "rewrites",
+    "static-site",
+    "cli",
+    "testing",
+    "ci"
+  ],
   "license": "MIT",
   "author": "Raghunandan Gupta",
   "repository": {

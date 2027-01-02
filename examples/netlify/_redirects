@@ -8,5 +8,9 @@
 /blog/*        /journal/:splat        301
 /api/*         https://api.example.com/:splat  200
 
+# Only people with the admin role may open /admin
+/admin/*      /admin/:splat          200!  Role=admin
+/admin/*      /login                 401!
+
 # Single-page app
 /*             /index.html            200

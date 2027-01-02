@@ -3,7 +3,7 @@ import { build } from 'esbuild';
 
 rmSync('site', { recursive: true, force: true });
 mkdirSync('site');
-for (const file of ['index.html', 'style.css']) cpSync(`web/${file}`, `site/${file}`);
+for (const file of ['index.html', 'style.css', 'robots.txt', 'sitemap.xml']) cpSync(`web/${file}`, `site/${file}`);
 // The docs are plain files. They are served next to the page, under /docs/.
 cpSync('docs', 'site/docs', { recursive: true });
 await build({

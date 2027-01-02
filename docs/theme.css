@@ -1,0 +1,69 @@
+/* The signal box: pale green room by day, lamps only at night, and a board that is always dark.
+   Every colour, size and speed used by the tool and the docs pages is set here. */
+:root {
+  color-scheme: light dark;
+  /* Room */
+  --bg: light-dark(#e2e9dd, #0c1411);
+  --panel: light-dark(#f8faf4, #14201a);
+  --ink: light-dark(#15231c, #e8ede4);
+  --dim: light-dark(#495a50, #a5b4a9);
+  --hair: light-dark(#c3cebf, #2c3b32);
+  --edge: light-dark(#76867a, #67796d);
+  --accent: light-dark(#0a5a3c, #f2c14e);
+  --on-accent: light-dark(#ffffff, #1a1503);
+  --good: light-dark(#0a5a3c, #6fdc98);
+  --warn: light-dark(#7a4b00, #ffc95c);
+  --bad: light-dark(#a11f17, #ff8d82);
+  /* Board and levers, the same by day and by night */
+  --board: #11221b;
+  --board-edge: #2d463a;
+  --board-ink: #f0f4e8;
+  --board-dim: #adbeb2;
+  --track: #5f776a;
+  --lamp-go: #5fe391;
+  --lamp-slow: #ffc63f;
+  --lamp-stop: #ff7467;
+  --steel: #d5dcd6;
+  --enamel: #f3eed9;
+  --enamel-ink: #16241c;
+  --lever-rest: #3a6ea5;
+  --lever-near: #e0a91b;
+  --lever-pulled: #c8362b;
+  --lever-spare: #eef0e8;
+  /* Type */
+  --sign: "Gill Sans", "Gill Sans Nova", "Gill Sans MT", "Trebuchet MS", system-ui, sans-serif;
+  --text: system-ui, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --size-1: .875rem; --size-2: 1rem; --size-3: 1.25rem; --size-4: 1.75rem; --size-5: 2.25rem;
+  /* Space, corners, motion */
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 40px;
+  --corner: 3px;
+  --quick: .16s ease-out;
+}
+/* The switch turns round whatever the system asks for. It works without a script. */
+:root:has(#shift:checked) { color-scheme: dark; }
+@media (prefers-color-scheme: dark) { :root:has(#shift:checked) { color-scheme: light; } }
+@media (prefers-reduced-motion: reduce) { :root { --quick: 0s; } }
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: var(--size-2)/1.55 var(--text); }
+a { color: var(--accent); }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+/* Enamel name sign over the door */
+.sign { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s5); max-width: 1320px; margin: 0 auto; padding: var(--s4) var(--s5) var(--s3); }
+.brand {
+  display: inline-flex; align-items: center; min-height: 42px; padding: 0 14px; border: 2px solid var(--enamel); border-radius: var(--corner); background: #0a5a3c; color: #fff;
+  font: 700 1.15rem/1.2 var(--sign); letter-spacing: .09em; text-decoration: none; text-transform: uppercase; box-shadow: 0 0 0 2px #0a5a3c;
+}
+.sign nav { display: flex; flex-wrap: wrap; gap: 0 var(--s4); }
+.sign nav a { display: inline-flex; align-items: center; min-height: 40px; color: var(--ink); text-decoration: none; border-bottom: 3px solid transparent; }
+.sign nav a:hover { border-color: var(--edge); }
+.sign nav a[aria-current] { border-color: var(--accent); font-weight: 600; }
+.shift { position: relative; display: inline-flex; align-items: center; gap: var(--s2); min-height: 40px; margin: 0 0 0 auto; font-size: var(--size-1); font-weight: 400; cursor: pointer; }
+.shift input {
+  appearance: none; width: 42px; height: 22px; margin: 0; border: 2px solid var(--edge); border-radius: 11px; background: var(--panel); cursor: pointer;
+}
+.shift input::before { content: ""; display: block; width: 12px; height: 12px; margin: 3px; border-radius: 50%; background: var(--accent); transition: transform var(--quick); }
+.shift input:checked::before { transform: translateX(20px); }

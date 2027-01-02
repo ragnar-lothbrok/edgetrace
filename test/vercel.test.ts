@@ -146,3 +146,42 @@ test('unreachable rules', () => {
   assert.deepEqual(codes(list('/docs/:id(\\d+)', '/docs/:page')), []);
   assert.deepEqual(codes({ rewrites: [{ source: '/a', destination: '/x', has: [{ type: 'host', value: 'b.example' }] }, { source: '/a', destination: '/y' }] }), []);
 });
+
+test('a broken file or rule is left out with a reason', () => {
+  const messages = (config: unknown) => parseRules(JSON.stringify(config), 'vercel').diagnostics.map((d) => d.message).join(' ');
+  const redirect = (rule: object) => messages({ redirects: [{ source: '/a', destination: '/b', ...rule }] });
+  const cases: [string, RegExp][] = [
+    [messages([]), /must hold a JSON object/],
+    [messages({ proxy: {} }), /"proxy" is not supported and is left out/],
+    [messages({ cleanUrls: 'yes' }), /"cleanUrls" must be true or false/],
+    [messages({ redirects: {} }), /"redirects" must be an array/],
+    [messages({ rewrites: { beforeFiles: [] } }), /Grouped "rewrites"/],
+    [messages({ redirects: ['/a'] }), /must be an object/],
+    [redirect({ source: 'a' }), /must be a path that starts/],
+    [redirect({ destination: undefined }), /"destination" is missing/],
+    [redirect({ source: '/a(' }), /not a valid pattern/],
+    [redirect({ source: `/${'a'.repeat(4097)}` }), /at most 4096 characters/],
+    [redirect({ has: {} }), /"has" must be an array/],
+    [redirect({ has: ['x'] }), /each "has" entry must be an object/],
+    [redirect({ has: [{ type: 'moon', key: 'x' }] }), /must be header, cookie, host or query/],
+    [redirect({ has: [{ type: 'cookie' }] }), /needs a "key"/],
+    [redirect({ missing: [{ type: 'host' }] }), /needs a "value"/],
+    [redirect({ has: [{ type: 'query', key: 'a', value: 5 }] }), /must be text or an object/],
+    [redirect({ has: [{ type: 'query', key: 'a', value: { like: 'x' } }] }), /does not know the value test "like"/],
+    [redirect({ has: [{ type: 'query', key: 'a', value: '(?i)x' }] }), /syntax that JavaScript does not have/],
+    [redirect({ permanent: true, statusCode: 301 }), /cannot be used together/],
+    [redirect({ statusCode: 200 }), /200 is not a redirect status/],
+    [redirect({ destination: '/a' }), /Redirects to itself/],
+    [messages({ headers: [{ source: '/a', headers: [] }] }), /non-empty list of key and value/],
+    [messages({ redirects: Array.from({ length: 2049 }, (_, i) => ({ source: `/${i}`, destination: '/b' })) }), /The limit is 2048/],
+  ];
+  for (const [got, want] of cases) assert.match(got, want);
+});
+
+test('headers from a rule that is not supported are left out, and a part match is explained', () => {
+  const hop = first({ headers: [{ source: '/a', headers: [{ key: 'X-A', value: '1' }], odd: 1 }] }, '/a');
+  assert.deepEqual(hop.headers, {});
+  assert.match(hop.notes.join(' '), /headers from headers\[0\] are left out/);
+  const near = first({ redirects: [{ source: '/a', destination: '/b', has: [{ type: 'cookie', key: 'c', value: 'ab' }] }] }, { url: '/a', cookies: { c: 'xabx' } });
+  assert.match(near.checks[0]!.reason, /Part of the value does match/);
+});

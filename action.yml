@@ -1,0 +1,29 @@
+name: Test redirect rules
+description: Run an edgetrace test file against a _redirects, netlify.toml or vercel.json file, and fail when a redirect breaks.
+branding:
+  icon: git-branch
+  color: green
+inputs:
+  tests:
+    description: Path of the test file, or several paths, one per line.
+    required: true
+  strict:
+    description: Set to true to fail on warnings about the rules file too.
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 24
+    - name: Build edgetrace
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: npm ci --ignore-scripts --no-audit --no-fund && npm run build
+    - name: Test the rules
+      shell: bash
+      env:
+        EDGETRACE: ${{ github.action_path }}/dist/cli.js
+        TESTS: ${{ inputs.tests }}
+        STRICT: ${{ inputs.strict }}
+      run: bash "${{ github.action_path }}/.github/run-tests.sh"

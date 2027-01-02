@@ -3,13 +3,26 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>edgetrace platform notes</title>
-  <meta name="description" content="What edgetrace models for Cloudflare, Netlify and Vercel, what it does not, and where the public docs leave a question open.">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Netlify, Cloudflare and Vercel redirect rules compared</title>
+  <meta name="description" content="How _redirects, netlify.toml and vercel.json rules really behave: order, wildcards, files, status codes, and what edgetrace does not model.">
+  <link rel="canonical" href="https://ragnar-lothbrok.github.io/edgetrace/docs/platforms.html">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="edgetrace">
+  <meta property="og:title" content="Netlify, Cloudflare and Vercel redirect rules compared">
+  <meta property="og:description" content="How _redirects, netlify.toml and vercel.json rules really behave: order, wildcards, files, status codes, and what edgetrace does not model.">
+  <meta property="og:url" content="https://ragnar-lothbrok.github.io/edgetrace/docs/platforms.html">
+  <meta property="og:image" content="https://ragnar-lothbrok.github.io/edgetrace/docs/images/social.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="A signal board: /blog/faq redirects with 301 to /journal/faq, with one lever for each rule">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%2311221b'/%3E%3Cpath d='M0 23h32' stroke='%235f776a' stroke-width='4'/%3E%3Cpath d='M0 23h8c8 0 8-14 16-14h8' fill='none' stroke='%235fe391' stroke-width='5'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="theme.css">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <nav class="top" aria-label="Docs"><div><strong>edgetrace</strong><a href="index.html">Overview</a><a href="cli.html">Command line</a><a href="test-file.html">Test file</a><a href="platforms.html" aria-current="page">Platforms</a><a href="api.html">Library</a><a href="../">Open the tool</a><a href="https://github.com/ragnar-lothbrok/edgetrace">Source</a></div></nav>
+  <header class="sign"><a class="brand" href="../">edgetrace</a><nav aria-label="Docs"><a href="index.html">Overview</a><a href="cli.html">Command line</a><a href="test-file.html">Test file</a><a href="platforms.html" aria-current="page">Platforms</a><a href="api.html">Library</a><a href="../">Open the tool</a><a href="https://github.com/ragnar-lothbrok/edgetrace">Source</a></nav><label class="shift"><input type="checkbox" id="shift" role="switch" autocomplete="off"> Light or dark</label></header>
   <main>
 <h1>Platforms</h1>
 <p class="lead">What is modelled for each platform, what is not, and the places where the public docs are silent or disagree with published code.</p>
@@ -24,13 +37,13 @@
   <li>Redirects apply even when a file exists. A 200 rewrite is applied once, and only to a path on your own site.</li>
   <li>The request's query string is kept unless the destination has its own.</li>
   <li>With a file list: <code>.html</code> and <code>/index</code> stripping, the closest <code>404.html</code>, and the Pages fallback to <code>/index.html</code>.</li>
+  <li>Workers static assets: each <code>html_handling</code> mode and each <code>not_found_handling</code> value, 307 in place of 308, and 405 for methods other than GET and HEAD. Sources: <a href="https://developers.cloudflare.com/workers/static-assets/routing/advanced/html-handling/">HTML handling</a>, <a href="https://developers.cloudflare.com/workers/static-assets/routing/single-page-application/">Single-page applications</a>.</li>
   <li><code>_headers</code>: splats and placeholders in paths and values, rules with a host, <code>! Name</code> to remove a header, values joined with a comma when two rules set the same header, and the limits of 100 rules and 2,000 characters a line.</li>
   <li>Lines the parser ignores, each with a reason: conditions, a <code>!</code> suffix, an absolute source, other status codes, duplicates, and the limits of 2,000 static and 100 dynamic rules.</li>
 </ul>
 <h3>Not supported</h3>
 <ul>
-  <li>The <code>force-trailing-slash</code> and <code>drop-trailing-slash</code> modes, and Workers <code>not_found_handling</code>.</li>
-  <li>Functions, Worker code and Bulk Redirects.</li>
+  <li>Functions, Worker code, <code>run_worker_first</code>, assets under a base path, and Bulk Redirects.</li>
   <li>Default headers such as <code>Content-Type</code> and <code>ETag</code>. Only headers from your rules are shown.</li>
 </ul>
 <h3>Good to know</h3>
@@ -38,6 +51,7 @@
   <li><code>/ /index.html 200</code> is a valid rule and is never reported as a loop. Cloudflare's own parser ignores it while HTML handling is on, and edgetrace says so. See <a href="https://github.com/cloudflare/workers-sdk/issues/11824">workers-sdk issue 11824</a>. Use <code>--html-handling none</code> if your Worker has that setting.</li>
   <li><code>/about /about.html 301</code> loops when the file exists, because Cloudflare redirects <code>/about.html</code> back to <code>/about</code>.</li>
   <li>The docs give a line limit of 1,000 characters. The published parser allows 2,000. You get a warning above 1,000.</li>
+  <li>In the table for the default Workers mode, the docs print <code>307 to /folder</code> for a few addresses. The published code answers <code>/folder/</code>, and edgetrace follows it.</li>
   <li><strong>Header rule order.</strong> Pages applies <code>_headers</code> rules in file order and keeps only the last block of a repeated path. The <a href="https://github.com/cloudflare/workers-sdk/blob/main/packages/workers-shared/utils/configuration/constructConfiguration.ts">published build code</a> for Workers static assets sorts the rules by path and joins repeated blocks. edgetrace follows Pages, which is what the docs describe, and warns when the two would differ.</li>
   <li><strong>Headers on redirects.</strong> Pages adds <code>_headers</code> to redirect responses too. The Workers docs only promise them on static asset responses. edgetrace shows them with a note. A custom <code>Cache-Control</code> is dropped from a 404.</li>
   <li>Header rules are matched against the URL that was asked for, not the path a 200 rewrite serves.</li>
@@ -47,18 +61,19 @@
 <p>Files: <code>_redirects</code> or <code>netlify.toml</code>, and <code>_headers</code>. Sources: <a href="https://docs.netlify.com/manage/routing/headers/">Custom headers</a>, <a href="https://docs.netlify.com/manage/routing/redirects/overview/">Overview</a>, <a href="https://docs.netlify.com/manage/routing/redirects/redirect-options/">Redirect options</a>, <a href="https://docs.netlify.com/manage/routing/redirects/rewrites-proxies/">Rewrites and proxies</a>.</p>
 <h3>Modelled</h3>
 <ul>
-  <li>Status 301 (the default), 302, 200 and 404, and the <code>!</code> that forces a rule over an existing file.</li>
+  <li>Status 301 (the default), 302, 200, 401 and 404, and the <code>!</code> that forces a rule over an existing file.</li>
   <li>Paths match with or without a trailing slash. <code>/blog/*</code> also matches <code>/blog</code>.</li>
   <li>Query parameter rules such as <code>/store id=:id /blog/:id</code>, and domain-level rules with a scheme and host.</li>
   <li><code>Country</code>, <code>Language</code> and <code>Cookie</code> conditions, including the <code>nf_country</code> and <code>nf_lang</code> cookies.</li>
+  <li><code>Role</code> conditions, and the 401 fallback for everyone else. See <a href="https://docs.netlify.com/manage/security/secure-access-to-sites/role-based-access-control/">Role-based access control</a>.</li>
+  <li>A <code>_redirects</code> file and a <code>netlify.toml</code> together, with the <code>_redirects</code> rules first.</li>
   <li><code>netlify.toml</code>: <code>[[redirects]]</code> tables with <code>from</code>, <code>to</code>, <code>status</code>, <code>force</code>, <code>query</code> and <code>conditions</code>. They follow the same rules as lines in a <code>_redirects</code> file.</li>
   <li><code>_headers</code> files and <code>[[headers]]</code> tables: wildcards anywhere in a segment, placeholders that fill a segment, and several values for one header. Paths match without regard to letter case or a trailing slash.</li>
   <li>The short form <code>/path/* 200</code>, proxying to another host, and rewrites to the same path, which Netlify ignores.</li>
 </ul>
 <h3>Not supported</h3>
 <ul>
-  <li><code>Role</code> conditions and unknown conditions.</li>
-  <li>A <code>_redirects</code> file and a <code>netlify.toml</code> together. Netlify reads the <code>_redirects</code> rules first. edgetrace reads one rules file at a time.</li>
+  <li>Unknown conditions. Login tokens are not read: you say which roles a visitor has.</li>
   <li>In <code>netlify.toml</code>: <code>signed</code> and the request <code>headers</code> of a proxy rule do not change matching and are left out, with a note. Deploy contexts and plugins are not read.</li>
   <li>A <code>*</code> or placeholder that fills only part of a segment, such as <code>/jobs/*.html</code>.</li>
   <li>Status codes the docs do not describe. The docs say 307 is not supported.</li>
@@ -70,6 +85,7 @@
   <li><strong>Cookie names.</strong> The docs say letter case is ignored. The local matcher does not ignore it. edgetrace follows the docs and adds a note when it matters.</li>
   <li><strong>Wildcard redirects.</strong> A rule such as <code>/* /new/:splat 301</code> is skipped for a request that is already under <code>/new</code>, and later rules are not checked. The docs only say that looping rules are ignored. The details come from the local matcher.</li>
   <li><strong>Wildcard redirects with a condition.</strong> Netlify's local matcher makes the loop check above before it looks at country, language or cookie conditions. edgetrace looks at the conditions first, so a rule such as <code>/* / 302 Country=au</code> is simply passed over for other visitors and later rules are still checked. Check such a rule on a deploy.</li>
+  <li><strong>Roles and files.</strong> The docs say a visitor without the role gets a 404. edgetrace gives it when the rule has <code>!</code> or no file is there. If the path has a file and a later rule without <code>!</code> matches too, the docs do not say which one wins, and the result is "unsupported".</li>
   <li><strong>After a rewrite.</strong> The docs do not say whether other rules are checked for the new path. edgetrace stops there.</li>
   <li><strong>Headers on redirects and proxies.</strong> The docs promise custom headers only on files Netlify serves, and say proxied content gets none. edgetrace shows none on a redirect either, and adds a note when a header rule matched.</li>
   <li><strong>One header from two rules.</strong> The docs do not say which value wins when two matching rules set the same header. edgetrace shows the later one, as Netlify's published parser does, and adds a note.</li>
@@ -91,11 +107,12 @@
 <ul>
   <li><code>routes</code> and <code>builds</code>. A file that has them cannot be traced at all.</li>
   <li>Rules with other fields such as <code>env</code> or <code>transforms</code>, and destinations that are objects.</li>
-  <li><code>bulkRedirectsPath</code> and <code>proxy</code> give a warning and are left out.</li>
+  <li><code>proxy</code> gives a warning and is left out. Bulk redirects that live in the dashboard are not read.</li>
   <li>Functions, middleware and framework routes.</li>
 </ul>
 <h3>Good to know</h3>
 <ul>
+  <li><strong>Bulk redirects.</strong> The CSV, JSON or JSONL files that <code>bulkRedirectsPath</code> names are checked before everything else. They match one path, without wildcards, and ignore letter case unless told otherwise. See <a href="https://vercel.com/docs/routing/redirects/bulk-redirects">Bulk redirects</a>. The docs do not say which of two redirects with the same source is used, so different answers give "unsupported". They also do not say whether a slash at the end matters, and edgetrace takes it as a different path.</li>
   <li>edgetrace needs a <code>has</code> pattern to match the whole value. The docs do not say so, and you get a note when only part of a value matches.</li>
   <li>The docs do not say whether other rewrites are checked after a rewrite. edgetrace stops there.</li>
   <li>Patterns are compiled with <code>path-to-regexp</code> 6.1.0, the version Vercel's own code uses. Some patterns can make it slow, so do not run edgetrace on rules from people you do not trust.</li>

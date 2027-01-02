@@ -32,13 +32,14 @@ test('the example in the docs is read', () => {
     ['redirects[0]', '/old-path', '/new-path', 301, false],
     ['redirects[1]', '/search', 'https://api.mysearch.com', 200, true],
   ]);
-  // Role needs a signed token, so the first rule cannot be simulated.
-  assert.match(set.rules[0]!.unsupported!, /Role conditions/);
-  assert.deepEqual(set.diagnostics.map((d) => d.code).sort(), ['not-supported', 'proxy-headers', 'signed']);
+  assert.equal(set.rules[0]!.unsupported, undefined);
+  assert.deepEqual(set.diagnostics.map((d) => d.code).sort(), ['proxy-headers', 'signed']);
   const proxied = go(DOCS, '/search', { files: ['/search.html'] });
   assert.equal(proxied.outcome, 'rewrite');
   assert.equal(proxied.hops[0]!.target, 'https://api.mysearch.com/');
-  assert.equal(go(DOCS, { url: '/old-path?path=x', country: 'US', headers: { 'Accept-Language': 'en' } }).outcome, 'unsupported');
+  const visitor = { url: '/old-path?path=x', country: 'US', headers: { 'Accept-Language': 'en' } };
+  assert.equal(go(DOCS, { ...visitor, roles: ['admin'] }).hops[0]!.rule, 'redirects[0]');
+  assert.equal(go(DOCS, visitor).hops[0]!.rule, undefined);
 });
 
 test('status is 301 and force is false unless the table says otherwise', () => {

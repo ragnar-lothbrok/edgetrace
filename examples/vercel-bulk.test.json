@@ -1,0 +1,10 @@
+{
+  "platform": "vercel",
+  "rules": "./vercel-bulk/vercel.json",
+  "tests": [
+    { "name": "letter case does not matter in a bulk redirect", "url": "/Old-Blog?page=2", "expect": { "rule": "redirects.csv line 2", "status": 308, "location": "/blog" } },
+    { "name": "the sale keeps its campaign name", "url": "/spring-sale?from=mail", "expect": { "status": 302, "location": "/shop?tag=spring&from=mail" } },
+    { "name": "a bulk redirect comes before the rules in vercel.json", "url": "/docs/start", "expect": { "location": "/help/first-steps" } },
+    { "name": "other docs pages use vercel.json", "url": "/docs/faq", "expect": { "rule": "redirects[0]", "location": "/help/faq" } }
+  ]
+}

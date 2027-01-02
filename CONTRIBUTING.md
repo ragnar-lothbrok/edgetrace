@@ -46,13 +46,19 @@ node --test test/netlify.test.ts
 | Test file | What it covers |
 | --- | --- |
 | `test/cloudflare.test.ts`, `test/netlify.test.ts`, `test/vercel.test.ts` | Each platform, starting from the examples in its docs |
-| `test/trace.test.ts` | Loops, long chains, other hosts, test files and command line exit codes |
+| `test/trace.test.ts` | Loops, long chains, other hosts, test files and exit codes |
 | `test/readme.test.ts` | Runs the README examples as they are written |
 | `test/netlify-toml.test.ts` | `netlify.toml` redirects and headers, from the examples in the Netlify docs |
+| `test/netlify-both.test.ts` | A `_redirects` file next to a `netlify.toml`, and rules for visitors with a role |
+| `test/workers.test.ts` | Cloudflare Workers `html_handling` and `not_found_handling`, from the tables in the docs |
+| `test/vercel-bulk.test.ts` | Vercel bulk redirects in CSV, JSON and JSONL |
+| `test/compare.test.ts` | Old rules against new, and the script behind the GitHub Action |
+| `test/web.test.ts` | The signal board, page titles and descriptions, and the colour contrast of both themes |
+| `test/cli.test.ts` | What the command line refuses, and that each option reaches the trace |
 | `test/headers.test.ts` | `_headers` files for Cloudflare and Netlify, from the examples in their docs |
 | `test/list.test.ts` | URL lists, sitemaps, starter tests, and the command line options around them |
 | `test/share.test.ts` | Links made by the web page |
-| `test/docs.test.ts` | Keeps the pages in `docs/` in step with the code |
+| `test/docs.test.ts` | Keeps the pages and diagrams in `docs/`, the version and the changelog in step with the code |
 
 To try the web page or the docs, run `npm run build:web` and serve the `site` folder with any static file server.
 
@@ -61,10 +67,16 @@ To try the web page or the docs, run `npm run build:web` and serve the `site` fo
 - `src/cloudflare.ts`, `src/netlify.ts` and `src/vercel.ts` each parse one platform's file and decide one response.
 - `src/trace.ts` follows a request from response to response. `src/analyze.ts` finds rules that are never reached.
 - `src/netlify-toml.ts` reads `netlify.toml`, and `src/headers.ts` reads `_headers` files and adds response headers to a trace.
+- `src/workers-assets.ts` finds the file that answers a path on Cloudflare Workers.
+- `src/vercel-bulk.ts` reads Vercel bulk redirects, and `src/compare.ts` compares two traces.
 - `src/testfile.ts`, `src/list.ts` and `src/cli.ts` are the test runner, URL lists and the command line.
 - `web/` is the web page, and `docs/` is the docs site. Both use the same code from `src/`.
 
 The README has the full table.
+
+## Diagrams
+
+The pictures in the README are `docs/diagrams/*.drawio.svg`. Open one in [draw.io](https://app.diagrams.net/), change it and save it under the same name: the file is both the picture and its source. A test checks that the data model still names every structure and field in the code.
 
 ## Conventions
 
